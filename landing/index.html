@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>StayPlay — Your media keys. Your player. Always.</title>
+  <meta name="description" content="StayPlay is a tiny native macOS menu bar app that catches Play/Pause, Next and Previous before macOS does and sends them to the player you chose. YouTube tabs and ads can't steal your keys again.">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0b0a14" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#fbfaff" media="(prefers-color-scheme: light)">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="StayPlay">
+  <meta property="og:title" content="StayPlay — Your media keys. Your player. Always.">
+  <meta property="og:description" content="A native macOS menu bar app that routes Play/Pause, Next and Previous to the player you chose. Browsers can't hijack them.">
+  <meta property="og:image" content="assets/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="StayPlay app icon: a padlock with a play symbol, on an indigo to coral gradient.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="StayPlay — Your media keys. Your player. Always.">
+  <meta name="twitter:description" content="Play/Pause that never gets stolen by a YouTube tab again. Native, tiny, private.">
+  <meta name="twitter:image" content="assets/og-image.png">
+
+  <link rel="icon" href="assets/favicon.ico" sizes="32x32">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+  <script>document.documentElement.className = 'js';</script>
+  <script src="main.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- Inline icon sprite (stroke icons, 24×24) -->
+  <svg class="sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-mark" viewBox="0 0 18 18"><path d="M5.9 8.4V6.1a3.1 3.1 0 0 1 6.2 0v2.3" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/><path fill="currentColor" fill-rule="evenodd" d="M5.8 8h6.4q2.2 0 2.2 2.2V14q0 2.2-2.2 2.2H5.8Q3.6 16.2 3.6 14v-3.8Q3.6 8 5.8 8Zm1.5 2.45q0-.9.78-.45l2.89 1.65q.78.45 0 .9L8.08 14.2q-.78.45-.78-.45Z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.6-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"/></symbol>
+    <symbol id="i-playpause" viewBox="0 0 24 24"><path fill="currentColor" d="M3 6.2v11.6a.8.8 0 0 0 1.24.66l8.5-5.8a.8.8 0 0 0 0-1.32l-8.5-5.8A.8.8 0 0 0 3 6.2ZM15 6h2v12h-2zM19.5 6h2v12h-2z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path fill="currentColor" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path fill="currentColor" d="M2.5 6.4v11.2a.8.8 0 0 0 1.25.66L11.5 13v4.6a.8.8 0 0 0 1.25.66l8.2-5.6a.8.8 0 0 0 0-1.32l-8.2-5.6a.8.8 0 0 0-1.25.66V11L3.75 5.74A.8.8 0 0 0 2.5 6.4Z"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path fill="currentColor" d="M21.5 6.4v11.2a.8.8 0 0 1-1.25.66L12.5 13v4.6a.8.8 0 0 1-1.25.66l-8.2-5.6a.8.8 0 0 1 0-1.32l8.2-5.6a.8.8 0 0 1 1.25.66V11l7.75-5.26a.8.8 0 0 1 1.25.66Z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 5.8v5.6c0 4.3 2.9 8.2 7 9.6 4.1-1.4 7-5.3 7-9.6V5.8L12 3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-block" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m6 6 12 12" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="4.5" cy="6" r="1.3" fill="currentColor"/><circle cx="4.5" cy="12" r="1.3" fill="currentColor"/><circle cx="4.5" cy="18" r="1.3" fill="currentColor"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M7.05 6.5a7.5 7.5 0 1 0 9.9 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="i-feather" viewBox="0 0 24 24"><path d="M20 4c-7 0-12 4.5-12 11v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M20 4c0 8-4.5 12-11 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M8 15 15 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 12s3.3-6 9-6 9 6 9 6-3.3 6-9 6-9-6-9-6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m4 4 16 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="9.5" y="9.5" width="5" height="5" rx="1" fill="currentColor"/><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-swift" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 9h18" stroke="currentColor" stroke-width="1.8"/><circle cx="6.5" cy="6.6" r=".9" fill="currentColor"/><circle cx="9.2" cy="6.6" r=".9" fill="currentColor"/><path d="M7.5 13.5h6M7.5 16.5h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="3" y="14" width="5" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="16" y="14" width="5" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 10h.01M9.3 10h.01M12.6 10h.01M15.9 10h.01M18 10h.01M7.5 14.2h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 3h6l-1 6 4 3v2H6v-2l4-3-1-6ZM12 14v7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" fill="currentColor"/><circle cx="17.5" cy="16" r="2.5" fill="currentColor"/></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m10.5 9.3 4.2 2.7-4.2 2.7Z" fill="currentColor"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15H17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m0 0-5.5-5.5M19 12l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 8h16M4 16h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2.5 9a14 14 0 0 1 19 0M5.8 12.6a9 9 0 0 1 12.4 0M9.1 16.1a4.2 4.2 0 0 1 5.8 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="19.3" r="1.5" fill="currentColor"/></symbol>
+    <symbol id="i-battery" viewBox="0 0 28 24"><rect x="1.5" y="6.5" width="22" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".55"/><rect x="3.5" y="8.5" width="15" height="7" rx="1.5" fill="currentColor"/><path d="M25.5 10v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".55"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.26-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.39.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.69-4.57 4.93.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2.2Z"/></symbol>
+  </svg>
+
+  <div class="backdrop" aria-hidden="true">
+    <div class="backdrop__blob backdrop__blob--a"></div>
+    <div class="backdrop__blob backdrop__blob--b"></div>
+    <div class="backdrop__blob backdrop__blob--c"></div>
+  </div>
+
+  <header class="nav" id="top">
+    <nav class="nav__inner container" aria-label="Main">
+      <a class="nav__brand" href="#top" aria-label="StayPlay home">
+        <img src="assets/app-icon-64.png" width="28" height="28" alt="">
+        <span>StayPlay</span>
+      </a>
+      <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="nav-menu" aria-label="Open menu">
+        <svg width="22" height="22" aria-hidden="true"><use href="#i-menu"/></svg>
+      </button>
+      <div class="nav__menu" id="nav-menu">
+        <ul class="nav__links">
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#modes">Modes</a></li>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#airpods">AirPods &amp; browsers</a></li>
+          <li><a href="#faq">FAQ</a></li>
+        </ul>
+        <a class="btn btn--small btn--primary" href="#download">Download</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- ============ HERO ============ -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="container hero__inner">
+        <img class="hero__icon" src="assets/app-icon.png" srcset="assets/app-icon-256.png 256w, assets/app-icon.png 512w" sizes="128px" width="128" height="128" alt="StayPlay app icon" fetchpriority="high" decoding="async">
+        <p class="eyebrow">A tiny macOS menu bar app</p>
+        <h1 id="hero-title" class="hero__title">Your media keys.<br>Your player. <span class="grad-text">Always.</span></h1>
+        <p class="hero__lede">StayPlay catches <kbd>▶︎❚❚</kbd>, <kbd>▶︎▶︎</kbd> and <kbd>◀︎◀︎</kbd> before macOS does and sends them straight to the player you chose. A forgotten YouTube tab, an autoplaying ad, a browser grabbing “Now Playing” — none of them can steal your keys again.</p>
+        <div class="hero__cta">
+          <a class="btn btn--primary btn--large" href="https://github.com/Overkloker/StayPlay/releases">
+            <svg width="20" height="20" aria-hidden="true"><use href="#i-download"/></svg>Download for macOS
+          </a>
+          <a class="btn btn--ghost btn--large" href="#demo">See it work<svg width="18" height="18" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        </div>
+        <ul class="hero__meta">
+          <li>macOS 13 Ventura or later</li>
+          <li>Apple Silicon &amp; Intel</li>
+          <li>~20 MB RAM · ~0% CPU</li>
+          <li>No network. No telemetry.</li>
+        </ul>
+      </div>
+
+      <!-- Interactive menu bar mock -->
+      <div class="container">
+        <div class="mac" data-reveal>
+          <div class="mac__bar">
+            <div class="mac__left" aria-hidden="true">
+              <span class="mac__logo"></span><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Go</span><span>Window</span><span>Help</span>
+            </div>
+            <div class="mac__right">
+              <button class="mac__status is-open" type="button" aria-expanded="true" aria-controls="sp-menu" aria-label="StayPlay menu (demo)">
+                <svg width="16" height="16" aria-hidden="true"><use href="#i-mark"/></svg>
+              </button>
+              <svg class="mac__sys" width="17" height="17" aria-hidden="true"><use href="#i-wifi"/></svg>
+              <svg class="mac__sys mac__battery" width="24" height="20" aria-hidden="true"><use href="#i-battery"/></svg>
+              <span class="mac__clock" aria-hidden="true">Fri 9:41</span>
+            </div>
+          </div>
+
+          <div class="mac__desk" aria-hidden="true">
+            <div class="mac__window">
+              <div class="mac__window-bar"><i></i><i></i><i></i><span>youtube.com — Chrome</span></div>
+              <div class="mac__video"><span class="mac__ad">Ad · 0:05</span><svg width="38" height="38"><use href="#i-play"/></svg></div>
+            </div>
+          </div>
+
+          <div class="menu" id="sp-menu" role="group" aria-label="StayPlay menu preview">
+            <div class="menu__head">
+              <div class="menu__title"><svg width="15" height="15" aria-hidden="true"><use href="#i-mark"/></svg>StayPlay</div>
+              <span class="pill pill--ok"><span class="dot" aria-hidden="true"></span>Keys protected</span>
+            </div>
+
+            <div class="menu__now">
+              <span class="app-glyph app-glyph--spotify" aria-hidden="true"><svg width="16" height="16"><use href="#i-music"/></svg></span>
+              <div class="menu__now-text">
+                <span class="menu__label">Now controlling</span>
+                <strong data-now-app>Spotify</strong>
+                <span class="menu__track" data-now-track>Midnight City — M83</span>
+              </div>
+              <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            </div>
+
+            <div class="menu__section">
+              <span class="menu__label" id="mode-label">Mode</span>
+              <div class="seg" role="radiogroup" aria-labelledby="mode-label" data-seg>
+                <button type="button" role="radio" aria-checked="true" data-mode="music">Music Only</button>
+                <button type="button" role="radio" aria-checked="false" data-mode="video" tabindex="-1">Video First</button>
+                <button type="button" role="radio" aria-checked="false" data-mode="pin" tabindex="-1">Pinned</button>
+              </div>
+              <p class="menu__hint" data-mode-hint aria-live="polite">Keys always go to your music app. Browsers are ignored.</p>
+            </div>
+
+            <div class="menu__section menu__pin">
+              <span class="menu__label">Pin Spotify for</span>
+              <div class="chips" data-pins>
+                <button type="button" aria-pressed="false">15 min</button>
+                <button type="button" aria-pressed="false">1 h</button>
+                <button type="button" aria-pressed="false">Until unpinned</button>
+              </div>
+            </div>
+
+            <div class="menu__toast" data-toast aria-hidden="true">
+              <div class="menu__toast-idle"><svg width="15" height="15"><use href="#i-shield"/></svg><span>Watching for takeovers</span></div>
+              <div class="menu__toast-alert"><svg width="15" height="15"><use href="#i-block"/></svg><span><b>YouTube</b> in Chrome tried to take Play/Pause</span><em>Blocked</em></div>
+            </div>
+
+            <ul class="menu__items">
+              <li><span>Blocked today</span><b data-blocked-count>11</b></li>
+              <li><span>Diagnostics…</span><kbd>⌘D</kbd></li>
+              <li><span>Settings…</span><kbd>⌘,</kbd></li>
+              <li><span>Quit StayPlay</span><kbd>⌘Q</kbd></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PROBLEM ============ -->
+    <section class="section problem" aria-labelledby="problem-title">
+      <div class="container">
+        <div class="section__head" data-reveal>
+          <p class="eyebrow">The problem</p>
+          <h2 id="problem-title">You press Play.<br><span class="muted">A tab you forgot about starts talking.</span></h2>
+          <p class="section__lede">macOS sends media keys to whatever registered as “Now Playing” last. Browsers register every video, preview and ad they touch — so the key you trust becomes a lottery.</p>
+        </div>
+        <div class="grid grid--3">
+          <article class="card" data-reveal>
+            <span class="card__icon card__icon--red"><svg width="22" height="22" aria-hidden="true"><use href="#i-film"/></svg></span>
+            <h3>Browsers grab “Now Playing”</h3>
+            <p>One muted autoplay preview on a news site is enough for Chrome to become the media target. Your music stays paused.</p>
+          </article>
+          <article class="card" data-reveal>
+            <span class="card__icon card__icon--amber"><svg width="22" height="22" aria-hidden="true"><use href="#i-playpause"/></svg></span>
+            <h3>The wrong thing starts playing</h3>
+            <p>You hit ▶︎❚❚ to resume a podcast and instead a YouTube tab from an hour ago blasts back to life. In a meeting.</p>
+          </article>
+          <article class="card" data-reveal>
+            <span class="card__icon card__icon--violet"><svg width="22" height="22" aria-hidden="true"><use href="#i-list"/></svg></span>
+            <h3>No setting to fix it</h3>
+            <p>macOS has no priority list for media apps and no way to say “keys belong to Spotify.” Until now.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ DEMO ============ -->
+    <section class="section demo" id="demo" aria-labelledby="demo-title">
+      <div class="container">
+        <div class="section__head" data-reveal>
+          <p class="eyebrow">Try it</p>
+          <h2 id="demo-title">Press a key. Watch where it goes.</h2>
+          <p class="section__lede">Click a key below, or press <kbd>Space</kbd>, <kbd>F7</kbd>, <kbd>F8</kbd>, <kbd>F9</kbd> on your keyboard. Then turn StayPlay off and try again.</p>
+        </div>
+
+        <div class="demo__panel" data-demo data-reveal>
+          <div class="demo__toolbar">
+            <div class="switch" role="radiogroup" aria-label="Simulation" data-demo-switch>
+              <button type="button" role="radio" aria-checked="true" data-on="1">With StayPlay</button>
+              <button type="button" role="radio" aria-checked="false" data-on="0" tabindex="-1">Without</button>
+            </div>
+          </div>
+
+          <div class="flow">
+            <div class="flow__keys" role="group" aria-label="Media keys">
+              <button class="key" type="button" data-key="prev" aria-label="Previous track (F7)"><svg width="20" height="20" aria-hidden="true"><use href="#i-prev"/></svg><small>F7</small></button>
+              <button class="key key--main" type="button" data-key="play" aria-label="Play or pause (F8 or Space)"><svg width="24" height="24" aria-hidden="true"><use href="#i-playpause"/></svg><small>F8</small></button>
+              <button class="key" type="button" data-key="next" aria-label="Next track (F9)"><svg width="20" height="20" aria-hidden="true"><use href="#i-next"/></svg><small>F9</small></button>
+            </div>
+
+            <div class="wire" aria-hidden="true"><span class="wire__run"><i></i></span></div>
+
+            <div class="node node--hub" data-hub>
+              <span class="node__icon"><svg width="26" height="26" aria-hidden="true"><use href="#i-mark"/></svg></span>
+              <strong data-hub-name>StayPlay</strong>
+              <span class="node__sub" data-hub-sub>Music Only → Spotify</span>
+            </div>
+
+            <div class="fork" aria-hidden="true">
+              <svg class="fork__svg fork__svg--h" viewBox="0 0 200 200" preserveAspectRatio="none">
+                <path class="fork__line fork__line--good" d="M0 100C90 100 110 45 200 45"/>
+                <path class="fork__line fork__line--bad" d="M0 100C90 100 110 155 200 155"/>
+                <path class="fork__comet fork__comet--good" pathLength="100" d="M0 100C90 100 110 45 200 45"/>
+                <path class="fork__comet fork__comet--bad" pathLength="100" d="M0 100C90 100 110 155 200 155"/>
+              </svg>
+              <svg class="fork__svg fork__svg--v" viewBox="0 0 200 100" preserveAspectRatio="none">
+                <path class="fork__line fork__line--good" d="M100 0C100 50 150 50 150 100"/>
+                <path class="fork__line fork__line--bad" d="M100 0C100 50 50 50 50 100"/>
+                <path class="fork__comet fork__comet--good" pathLength="100" d="M100 0C100 50 150 50 150 100"/>
+                <path class="fork__comet fork__comet--bad" pathLength="100" d="M100 0C100 50 50 50 50 100"/>
+              </svg>
+              <span class="fork__shield"><svg width="18" height="18"><use href="#i-block"/></svg></span>
+            </div>
+
+            <div class="flow__targets">
+              <div class="target target--good" data-target="spotify">
+                <span class="app-glyph app-glyph--spotify"><svg width="18" height="18" aria-hidden="true"><use href="#i-music"/></svg></span>
+                <div>
+                  <strong>Spotify</strong>
+                  <span class="target__state" data-spotify-state>Paused · Midnight City</span>
+                </div>
+                <span class="eq eq--sm" aria-hidden="true"><i></i><i></i><i></i></span>
+              </div>
+              <div class="target target--bad" data-target="youtube">
+                <span class="app-glyph app-glyph--video"><svg width="18" height="18" aria-hidden="true"><use href="#i-film"/></svg></span>
+                <div>
+                  <strong>YouTube tab</strong>
+                  <span class="target__state" data-youtube-state>Chrome · tries to take keys</span>
+                </div>
+                <span class="target__badge" data-youtube-badge>Blocked</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="trace">
+            <div class="trace__head"><svg width="16" height="16" aria-hidden="true"><use href="#i-list"/></svg>Diagnostics · trace</div>
+            <ol class="trace__log" data-trace aria-live="polite">
+              <li><time>09:41:02.114</time> Ready. Event tap active · Mode: Music Only · Fallback: Spotify → Music → Safari</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ HOW ============ -->
+    <section class="section how" id="how" aria-labelledby="how-title">
+      <div class="container">
+        <div class="section__head" data-reveal>
+          <p class="eyebrow">How it works</p>
+          <h2 id="how-title">Caught first. Decided by you.<br>Delivered directly.</h2>
+        </div>
+        <ol class="steps">
+          <li class="step" data-reveal>
+            <span class="step__num">1</span>
+            <span class="step__icon"><svg width="24" height="24" aria-hidden="true"><use href="#i-keyboard"/></svg></span>
+            <h3>Catch</h3>
+            <p>An active <code>CGEventTap</code> sees the system media-key event the instant you press it — before macOS’s media daemon or any browser can.</p>
+          </li>
+          <li class="step" data-reveal>
+            <span class="step__num">2</span>
+            <span class="step__icon"><svg width="24" height="24" aria-hidden="true"><use href="#i-list"/></svg></span>
+            <h3>Decide</h3>
+            <p>The priority engine applies your mode, pins and fallback order to what is running right now and picks exactly one target. Same inputs, same answer — every time.</p>
+          </li>
+          <li class="step" data-reveal>
+            <span class="step__num">3</span>
+            <span class="step__icon"><svg width="24" height="24" aria-hidden="true"><use href="#i-play"/></svg></span>
+            <h3>Deliver</h3>
+            <p>The command goes straight to that app. The original key event is swallowed, so nothing else ever sees it — no race, no hijack.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ============ MODES ============ -->
+    <section class="section modes" id="modes" aria-labelledby="modes-title">
+      <div class="container">
+        <div class="section__head" data-reveal>
+          <p class="eyebrow">Modes</p>
+          <h2 id="modes-title">Three rules. Switch in one click.</h2>
+          <p class="section__lede">Pick a mode from the menu bar or with a shortcut. StayPlay remembers it.</p>
+        </div>
+        <div class="grid grid--3">
+          <article class="mode card" data-reveal>
+            <span class="card__icon card__icon--green"><svg width="22" height="22" aria-hidden="true"><use href="#i-music"/></svg></span>
+            <h3>Music Only</h3>
+            <p>Keys always control your music app. Browsers and video are ignored completely.</p>
+            <p class="mode__eg"><span>Best for</span> focus work with Spotify or Apple Music in the background.</p>
+          </article>
+          <article class="mode card" data-reveal>
+            <span class="card__icon card__icon--coral"><svg width="22" height="22" aria-hidden="true"><use href="#i-film"/></svg></span>
+            <h3>Video First if Active</h3>
+            <p>If a video is actually playing in the tab you allowed, keys control it. The moment it stops, they go back to music.</p>
+            <p class="mode__eg"><span>Best for</span> watching a course or a talk between music sessions.</p>
+          </article>
+          <article class="mode card" data-reveal>
+            <span class="card__icon card__icon--violet"><svg width="22" height="22" aria-hidden="true"><use href="#i-pin"/></svg></span>
+            <h3>Manual Pin</h3>
+            <p>Lock keys to one app for <b>15 minutes</b>, <b>1 hour</b> or <b>until you unpin</b>. Nothing overrides a pin.</p>
+            <p class="mode__eg"><span>Best for</span> “this podcast, no matter what” moments.</p>
+          </article>
+        </div>
+        <div class="fallback card" data-reveal>
+          <div>
+            <h3>Ordered fallback</h3>
+            <p>If your first choice isn’t running, StayPlay walks down your list. Drag to reorder in Settings.</p>
+          </div>
+          <ol class="fallback__list">
+            <li><span class="app-glyph app-glyph--spotify app-glyph--xs" aria-hidden="true"><svg width="12" height="12"><use href="#i-music"/></svg></span>Spotify</li>
+            <li><span class="app-glyph app-glyph--music app-glyph--xs" aria-hidden="true"><svg width="12" height="12"><use href="#i-music"/></svg></span>Apple Music</li>
+            <li><span class="app-glyph app-glyph--video app-glyph--xs" aria-hidden="true"><svg width="12" height="12"><use href="#i-film"/></svg></span>Browser video</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ FEATURES ============ -->
+    <section class="section features" id="features" aria-labelledby="features-title">
+      <div class="container">
+        <div class="section__head" data-reveal>
+          <p class="eyebrow">Features</p>
+          <h2 id="features-title">Small app. No surprises.</h2>
+        </div>
+        <div class="grid grid--3 features__grid">
+          <article class="feature" data-reveal>
+            <svg width="26" height="26" aria-hidden="true"><use href="#i-list"/></svg>
+            <h3>Diagnostics</h3>
+            <p>A live trace shows which app macOS thinks is playing, which rule fired, and where every key press went. No more guessing.</p>
+          </article>
+          <article class="feature" data-reveal>
+            <svg width="26" height="26" aria-hidden="true"><use href="#i-power"/></svg>
+            <h3>Launch at login</h3>
+            <p>One toggle, using the system’s own login-item service. It starts silently and lives in your menu bar.</p>
+          </article>
+          <article class="feature" data-reveal>
+            <svg width="26" height="26" aria-hidden="true"><use href="#i-feather"/></svg>
+            <h3>Tiny footprint</h3>
+            <p>About 20&nbsp;MB of memory and effectively zero CPU. Fully event-driven: no polling, no timers while idle.</p>
+          </article>
+          <article class="feature" data-reveal>
+            <svg width="26" height="26" aria-hidden="true"><use href="#i-eye-off"/></svg>
+            <h3>Private by design</h3>
+            <p>No network access, no analytics, no account. It only listens for media keys — never your typing.</p>
+          </article>
+          <article class="feature" data-reveal>
+            <svg width="26" height="26" aria-hidden="true"><use href="#i-chip"/></svg>
+            <h3>Apple Silicon &amp; Intel</h3>
+            <p>A universal binary, native on M-series and Intel Macs running macOS 13 Ventura and later.</p>
+          </article>
+          <article class="feature" data-reveal>
+            <svg width="26" height="26" aria-hidden="true"><use href="#i-swift"/></svg>
+            <h3>Native SwiftUI</h3>
+            <p>Built in Swift with AppKit and SwiftUI. Feels like part of macOS, follows Light and Dark mode, zero third-party dependencies.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ AIRPODS / BROWSERS ============ -->
+    <section class="section airpods" id="airpods" aria-labelledby="airpods-title">
+      <div class="container">
+        <div class="section__head" data-reveal>
+          <p class="eyebrow">AirPods, Bluetooth &amp; Control Center</p>
+          <h2 id="airpods-title">Keyboard: 100%.<br><span class="muted">Everything else: hybrid.</span></h2>
+          <p class="section__lede">AirPods taps, headset buttons, Control Center and the Lock Screen don’t send key presses — macOS delivers them straight to the current “Now Playing” app, so no app can intercept them. StayPlay’s optional hybrid mode gets you as close as macOS allows.</p>
+        </div>
+
+        <div class="coverage" data-reveal>
+          <table>
+            <caption class="sr-only">What StayPlay covers</caption>
+            <thead><tr><th scope="col">Source</th><th scope="col">How</th><th scope="col">Coverage</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><svg width="18" height="18" aria-hidden="true"><use href="#i-keyboard"/></svg>Mac keyboard</th><td>Key interception</td><td><span class="pill pill--ok">100%</span></td></tr>
+              <tr><th scope="row"><svg width="18" height="18" aria-hidden="true"><use href="#i-keyboard"/></svg>External keyboards</th><td>Key interception</td><td><span class="pill pill--ok">100%</span></td></tr>
+              <tr><th scope="row"><svg width="18" height="18" aria-hidden="true"><use href="#i-headphones"/></svg>AirPods &amp; headsets</th><td>Hybrid: hold &amp; reclaim Now Playing</td><td><span class="pill pill--warn">Best effort</span></td></tr>
+              <tr><th scope="row"><svg width="18" height="18" aria-hidden="true"><use href="#i-playpause"/></svg>Control Center</th><td>Hybrid: hold &amp; reclaim Now Playing</td><td><span class="pill pill--warn">Best effort</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="grid grid--2 hybrid">
+          <article class="card" data-reveal>
+            <span class="card__icon card__icon--violet"><svg width="22" height="22" aria-hidden="true"><use href="#i-shield"/></svg></span>
+            <h3>1. Hold “Now Playing”</h3>
+            <p>Turn on <b>Hybrid mode</b> in Settings. StayPlay presents your chosen player as the Now Playing app and takes the slot back when something else grabs it, forwarding AirPods and Control Center commands to the right place.</p>
+          </article>
+          <article class="card" data-reveal>
+            <span class="card__icon card__icon--coral"><svg width="22" height="22" aria-hidden="true"><use href="#i-block"/></svg></span>
+            <h3>2. Remove the competition</h3>
+            <p>Chromium browsers have a switch that stops them registering as a media source at all. Turn it off once and Chrome, Arc, Edge and Brave stop fighting for your headphones.</p>
+            <p class="note">Safari has no such switch. With Safari, hybrid mode can only reclaim Now Playing after a page takes it.</p>
+          </article>
+        </div>
+
+        <h3 class="sub-head" id="flags" data-reveal>Turn off Hardware Media Key Handling</h3>
+        <p class="sub-lede" data-reveal>Browsers block links to their internal pages, so copy the address and paste it into a new tab.</p>
+
+        <div class="grid grid--2 browsers">
+          <article class="browser card" data-reveal>
+            <h4>Chrome</h4>
+            <ol>
+              <li>Open a new tab and paste:
+                <div class="copy-field"><code>chrome://flags/#hardware-media-key-handling</code><button class="copy" type="button" data-copy="chrome://flags/#hardware-media-key-handling" aria-label="Copy Chrome flags address"><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+              </li>
+              <li>Set <b>Hardware Media Key Handling</b> to <b>Disabled</b>.</li>
+              <li>Click <b>Relaunch</b>.</li>
+            </ol>
+          </article>
+          <article class="browser card" data-reveal>
+            <h4>Arc</h4>
+            <ol>
+              <li>Open a new tab and paste:
+                <div class="copy-field"><code>arc://flags/#hardware-media-key-handling</code><button class="copy" type="button" data-copy="arc://flags/#hardware-media-key-handling" aria-label="Copy Arc flags address"><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+                <span class="hint">Arc also accepts <code>chrome://flags</code>.</span>
+              </li>
+              <li>Set it to <b>Disabled</b>.</li>
+              <li>Click <b>Relaunch</b>.</li>
+            </ol>
+          </article>
+          <article class="browser card" data-reveal>
+            <h4>Edge</h4>
+            <ol>
+              <li>Open a new tab and paste:
+                <div class="copy-field"><code>edge://flags/#hardware-media-key-handling</code><button class="copy" type="button" data-copy="edge://flags/#hardware-media-key-handling" aria-label="Copy Edge flags address"><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+              </li>
+              <li>Set it to <b>Disabled</b>.</li>
+              <li>Click <b>Restart</b>.</li>
+            </ol>
+          </article>
+          <article class="browser card" data-reveal>
+            <h4>Brave</h4>
+            <ol>
+              <li>Open a new tab and paste:
+                <div class="copy-field"><code>brave://flags/#hardware-media-key-handling</code><button class="copy" type="button" data-copy="brave://flags/#hardware-media-key-handling" aria-label="Copy Brave flags address"><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+              </li>
+              <li>Set it to <b>Disabled</b>.</li>
+              <li>Click <b>Relaunch</b>.</li>
+            </ol>
+          </article>
+        </div>
+
+        <div class="terminal-card" data-reveal>
+          <div class="terminal-card__text">
+            <h3><svg width="22" height="22" aria-hidden="true"><use href="#i-terminal"/></svg>Or do all browsers at once</h3>
+            <p>Paste this into Terminal. It finds every installed Chromium browser — Chrome (incl. Beta/Canary), Arc, Edge, Brave, Vivaldi, Opera — and flips the same switch for you.</p>
+            <ul class="checks">
+              <li>Asks before quitting a running browser, then re-opens it</li>
+              <li>Backs up each <code>Local State</code> file to <code>Local State.stayplay.bak</code></li>
+              <li>Changes one flag and nothing else. No sudo, no downloads, no dependencies</li>
+              <li><code>--dry-run</code> to preview, <code>--browser arc</code> for just one</li>
+            </ul>
+          </div>
+          <div class="terminal">
+            <div class="terminal__bar" aria-hidden="true"><i></i><i></i><i></i><span>Terminal</span></div>
+            <div class="terminal__body">
+              <p class="terminal__label">Disable in every Chromium browser</p>
+              <div class="copy-field copy-field--term"><code><span class="prompt" aria-hidden="true">$ </span>curl -fsSL https://raw.githubusercontent.com/Overkloker/StayPlay/main/scripts/disable-media-keys.sh | bash</code><button class="copy" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/Overkloker/StayPlay/main/scripts/disable-media-keys.sh | bash" aria-label="Copy install command"><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+              <p class="terminal__label">Or from a cloned repo (the repository is private for now)</p>
+              <div class="copy-field copy-field--term"><code><span class="prompt" aria-hidden="true">$ </span>./scripts/disable-media-keys.sh</code><button class="copy" type="button" data-copy="./scripts/disable-media-keys.sh" aria-label="Copy local script command"><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+              <p class="terminal__label">Undo — back to the browser default</p>
+              <div class="copy-field copy-field--term"><code><span class="prompt" aria-hidden="true">$ </span>./scripts/disable-media-keys.sh --revert</code><button class="copy" type="button" data-copy="./scripts/disable-media-keys.sh --revert" aria-label="Copy revert command"><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ SETUP + FAQ ============ -->
+    <section class="section faq" id="faq" aria-labelledby="faq-title">
+      <div class="container faq__inner">
+        <div class="setup" data-reveal>
+          <p class="eyebrow">Setup</p>
+          <h2 id="faq-title">Ready in a minute.</h2>
+          <ol class="setup__list">
+            <li><b>Download</b> StayPlay and drag it to Applications.</li>
+            <li><b>Open it.</b> A small lock-and-play icon appears in your menu bar.</li>
+            <li><b>Allow Accessibility</b> when asked: System Settings → Privacy &amp; Security → Accessibility → StayPlay.</li>
+            <li><b>Pick your player</b> and a mode. Done — press&nbsp;<kbd>▶︎❚❚</kbd>.</li>
+          </ol>
+        </div>
+
+        <div class="faq__list" data-reveal>
+          <details>
+            <summary>Why does StayPlay need Accessibility permission?<svg width="18" height="18" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+            <p>To stop a media key from reaching macOS, an app must use an <em>active</em> event tap, and macOS only allows that with Accessibility permission. StayPlay listens only for system media-key events; it never receives what you type, never reads the screen and has no network access.</p>
+          </details>
+          <details>
+            <summary>What happens if I don’t grant it?<svg width="18" height="18" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+            <p>Nothing breaks: your keys keep working exactly as they do today. The menu bar icon shows a warning and a button that opens the right page in System Settings.</p>
+          </details>
+          <details>
+            <summary>Is it really 100% for keyboard keys?<svg width="18" height="18" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+            <p>Yes, for the built-in keyboard and external USB or Bluetooth keyboards. StayPlay handles the key before the system’s media daemon does, so browsers never get a chance to respond.</p>
+          </details>
+          <details>
+            <summary>Why aren’t AirPods covered 100%?<svg width="18" height="18" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+            <p>Headphone and Control Center commands don’t travel as key presses; macOS routes them directly to the current Now Playing app. Hybrid mode keeps your player in that slot and the browser flag removes the main competitor, which covers almost every real-world case.</p>
+          </details>
+          <details>
+            <summary>Does it work with Safari?<svg width="18" height="18" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+            <p>Keyboard keys: fully. Safari has no setting to stop it registering as a media source, so for AirPods and Control Center StayPlay can only reclaim Now Playing after a page takes it.</p>
+          </details>
+          <details>
+            <summary>What if my chosen player isn’t running?<svg width="18" height="18" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+            <p>StayPlay walks down your fallback list. If nothing on the list is available, it lets the key through to macOS unchanged, and the diagnostics log says so.</p>
+          </details>
+          <details>
+            <summary>macOS says it can’t verify the developer.<svg width="18" height="18" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+            <p>Control-click StayPlay in Applications and choose <b>Open</b>, or go to System Settings → Privacy &amp; Security and click <b>Open Anyway</b>. You can also build it yourself from source.</p>
+          </details>
+          <details>
+            <summary>How do I uninstall it?<svg width="18" height="18" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+            <p>Quit StayPlay from its menu, drag it to the Trash and remove it from the Accessibility list. To restore browser defaults, run the script with <code>--revert</code>.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ DOWNLOAD ============ -->
+    <section class="section download" id="download" aria-labelledby="download-title">
+      <div class="container">
+        <div class="cta" data-reveal>
+          <img src="assets/app-icon.png" srcset="assets/app-icon-256.png 256w, assets/app-icon.png 512w" sizes="96px" width="96" height="96" alt="" loading="lazy" decoding="async">
+          <h2 id="download-title">Make Play mean <span class="grad-text">your</span> player.</h2>
+          <p>Free. macOS 13 Ventura or later. Apple Silicon and Intel.</p>
+          <div class="hero__cta">
+            <a class="btn btn--primary btn--large" href="https://github.com/Overkloker/StayPlay/releases">
+              <svg width="20" height="20" aria-hidden="true"><use href="#i-download"/></svg>Download from GitHub
+            </a>
+            <a class="btn btn--ghost btn--large" href="https://github.com/Overkloker/StayPlay#readme">
+              <svg width="20" height="20" aria-hidden="true"><use href="#i-code"/></svg>Build from source
+            </a>
+          </div>
+          <div class="copy-field copy-field--center"><code>git clone https://github.com/Overkloker/StayPlay.git</code><button class="copy" type="button" data-copy="git clone https://github.com/Overkloker/StayPlay.git" aria-label="Copy git clone command"><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+          <p class="cta__small">The repository is private during early development. Releases and source will appear at the links above.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <div class="footer__brand">
+        <img src="assets/app-icon-64.png" width="24" height="24" alt="" loading="lazy">
+        <span>StayPlay</span>
+      </div>
+      <p>For people who just want Play to play.</p>
+      <ul class="footer__links">
+        <li><a href="https://github.com/Overkloker/StayPlay"><svg width="16" height="16" aria-hidden="true"><use href="#i-github"/></svg>GitHub</a></li>
+        <li><a href="#faq">FAQ</a></li>
+        <li><a href="#flags">Browser setup</a></li>
+      </ul>
+      <p class="footer__legal">© 2026 StayPlay. Not affiliated with Apple, Spotify, Google, Microsoft, Brave or The Browser Company. All product names are trademarks of their owners.</p>
+    </div>
+  </footer>
+
+  <div class="sr-only" aria-live="polite" data-announcer></div>
+</body>
+</html>

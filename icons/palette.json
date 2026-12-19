@@ -1,0 +1,46 @@
+{
+  "name": "StayPlay",
+  "gradient": {
+    "angle": "135deg (top-left \u2192 bottom-right)",
+    "stops": [
+      [
+        "#2E1A86",
+        0
+      ],
+      [
+        "#6D3BF5",
+        0.42
+      ],
+      [
+        "#F0508F",
+        0.74
+      ],
+      [
+        "#FF8A65",
+        1
+      ]
+    ]
+  },
+  "colors": {
+    "ink": "#0B0A1A",
+    "surface": "#15122B",
+    "surface2": "#1E1A3A",
+    "indigo": "#2E1A86",
+    "violet": "#6D3BF5",
+    "lavender": "#B9A6FF",
+    "pink": "#F0508F",
+    "coral": "#FF8A65",
+    "textPrimary": "#FFFFFF",
+    "textSecondary": "#C9C3E6",
+    "pillText": "#CDC4FF",
+    "glyph": "#FFFFFF",
+    "glyphTint": "#F1EAFF"
+  },
+  "themeColor": "#0B0A1A",
+  "fonts": {
+    "display": "Inter Display (Bold 700)",
+    "text": "Inter (400\u2013600)",
+    "fallback": "-apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif"
+  },
+  "cssGradient": "linear-gradient(135deg, #2E1A86 0%, #6D3BF5 42%, #F0508F 74%, #FF8A65 100%)"
+}
