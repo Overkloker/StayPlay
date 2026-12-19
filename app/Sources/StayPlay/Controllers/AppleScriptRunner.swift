@@ -45,6 +45,10 @@ final class AppleScriptRunner {
         if DispatchQueue.getSpecific(key: queueKey) == true {
             return execute(source, cacheCompiled: cacheCompiled)
         }
+        // Apple Events can block for seconds: never wait for them on the main thread.
+        if Thread.isMainThread {
+            return .failure(AppleScriptError(code: -1, message: "Refused to run AppleScript on the main thread."))
+        }
         return queue.sync { execute(source, cacheCompiled: cacheCompiled) }
     }
 

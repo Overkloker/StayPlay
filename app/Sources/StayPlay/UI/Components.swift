@@ -5,10 +5,16 @@ import StayPlayCore
 /// Cached app icons by bundle id. Main thread only.
 enum AppIconProvider {
     private static var cache: [String: NSImage] = [:]
+    private static var missing = Set<String>()
 
+    /// One LaunchServices lookup per app for the whole run, including apps that aren't installed.
     static func icon(for bundleID: String) -> NSImage? {
         if let cached = cache[bundleID] { return cached }
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+        if missing.contains(bundleID) { return nil }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+            missing.insert(bundleID)
+            return nil
+        }
         let image = NSWorkspace.shared.icon(forFile: url.path)
         cache[bundleID] = image
         return image

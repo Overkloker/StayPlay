@@ -16,6 +16,7 @@ struct Issue: Identifiable, Hashable {
         case openAccessibility
         case openAutomation
         case javaScriptHelp
+        case enableCapture
         case none
     }
 
@@ -41,6 +42,8 @@ final class AppModel: ObservableObject {
     let chromiumFlags = ChromiumFlagChecker()
 
     @Published private(set) var tapStatus: MediaKeyTap.Status = .stopped
+    /// Why media key capture is off on purpose (safe mode, paused by the user, or a watchdog trip).
+    @Published private(set) var safetyNotice: String?
     @Published private(set) var sources: [MediaSource] = []
     @Published private(set) var preview: Decision?
     @Published private(set) var lastAction: String?
@@ -107,6 +110,24 @@ final class AppModel: ObservableObject {
         trace.setDebug(config.debugLogging)
         trace.info("App", "StayPlay started. Mode: \(config.mode.displayName).")
 
+        // Safe mode: if the last session didn't end with a normal quit (crash, freeze, force quit),
+        // media key capture stays off until the user turns it on.
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: Self.sessionActiveKey) {
+            safetyNotice = "StayPlay didn't quit cleanly last time, so media key capture is off until you turn it on."
+            trace.warning("App", "Previous session ended abnormally. Starting in safe mode (event tap off).")
+        } else if !config.captureEnabled {
+            safetyNotice = "Media keys are paused. Turn them on when you're ready."
+        }
+        defaults.set(true, forKey: Self.sessionActiveKey)
+        tap.onTripped = { [weak self] reason in
+            guard let self = self else { return }
+            self.safetyNotice = "Media keys were switched off for safety: \(reason). They stay off until you turn them on."
+            self.configStore.update { $0.captureEnabled = false }
+            self.trace.error("EventTap", "Watchdog switched the tap off: \(reason).")
+            self.updatePermissionIssue()
+        }
+
         tap.onMediaKey = { [weak self] key in
             self?.workQueue.async { self?.process(key: key, origin: .keyboard) }
         }
@@ -151,7 +172,8 @@ final class AppModel: ObservableObject {
         observeWorkspace()
         observePlayerNotifications()
 
-        startTap()
+        // Start capturing only after the UI has settled.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.startTap(quiet: true) }
         schedulePinTimer(for: config.pin)
         if config.nowPlayingProxyEnabled { startNowPlayingProxy(config) }
 
@@ -164,7 +186,10 @@ final class AppModel: ObservableObject {
         refresh()
     }
 
+    static let sessionActiveKey = "StayPlay.sessionActive"
+
     func shutdown() {
+        UserDefaults.standard.set(false, forKey: Self.sessionActiveKey)
         tap.stop()
         nowPlaying.stop()
         configStore.saveNow()
@@ -174,6 +199,17 @@ final class AppModel: ObservableObject {
 
     /// Creates the tap. `quiet` suppresses repeated failure logs from the health check.
     func startTap(quiet: Bool = false) {
+        // Never start while capture is deliberately off (safe mode, paused, watchdog trip).
+        guard safetyNotice == nil, configStore.config.captureEnabled, !tap.isTripped else {
+            updatePermissionIssue()
+            return
+        }
+        // Every permission the tap needs must be confirmed first.
+        if configStore.config.pinShortcutEnabled && !permissions.inputMonitoringGranted {
+            tapStatus = .failed("Input Monitoring access is needed for the ⌥⌘P shortcut.")
+            updatePermissionIssue()
+            return
+        }
         guard permissions.accessibilityGranted || AXIsProcessTrusted() else {
             tapStatus = .failed("Accessibility access is needed to capture media keys.")
             updatePermissionIssue()
@@ -187,6 +223,25 @@ final class AppModel: ObservableObject {
         updatePermissionIssue()
     }
 
+    /// Emergency stop: switches media key capture off right now, and keeps it off across launches.
+    func suspendCapture() {
+        tap.stop()
+        configStore.update { $0.captureEnabled = false }
+        safetyNotice = "Media keys are paused. Turn them on when you're ready."
+        trace.warning("EventTap", "Media keys paused by the user.")
+        updatePermissionIssue()
+    }
+
+    /// Turns capture back on after safe mode, a pause or a watchdog trip.
+    func enableCapture() {
+        safetyNotice = nil
+        tap.resetSafety()
+        configStore.update { $0.captureEnabled = true }
+        trace.info("EventTap", "Media keys turned on by the user.")
+        // `update` applies synchronously on main, so the guard in startTap sees the new value.
+        startTap()
+    }
+
     func restartTap() {
         trace.info("EventTap", "Restarting the event tap.")
         startTap()
@@ -195,7 +250,7 @@ final class AppModel: ObservableObject {
     private func healthCheck() {
         if tap.isRunning {
             tap.ensureEnabled()
-        } else if AXIsProcessTrusted() {
+        } else if safetyNotice == nil, configStore.config.captureEnabled, !tap.isTripped, AXIsProcessTrusted() {
             let wasActive = tapStatus.isActive
             if wasActive {
                 trace.warning("EventTap", "Tap missing while Accessibility is granted; recreating it.")
@@ -208,8 +263,11 @@ final class AppModel: ObservableObject {
     }
 
     private func updatePermissionIssue() {
-        var list = issues.filter { $0.id != "accessibility" }
-        if !isTapActive {
+        var list = issues.filter { $0.id != "accessibility" && $0.id != "safety" }
+        if let notice = safetyNotice {
+            list.insert(Issue(id: "safety", title: "Media keys are off", detail: notice,
+                              action: .enableCapture), at: 0)
+        } else if !isTapActive {
             list.insert(Issue(id: "accessibility",
                               title: "Media keys aren't captured",
                               detail: "Grant Accessibility access so StayPlay can capture media keys.",

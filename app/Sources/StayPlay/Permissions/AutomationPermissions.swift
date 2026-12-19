@@ -66,6 +66,11 @@ final class AutomationPermissions: ObservableObject {
             return hit.status.isGranted
         }
         lock.unlock()
+        // The system call can take a while: never make it on the main thread.
+        if Thread.isMainThread {
+            refresh()
+            return false
+        }
         let status = Self.query(bundleID: bundleID, ask: false)
         store(status, for: bundleID)
         return status.isGranted
@@ -135,7 +140,7 @@ final class AutomationPermissions: ObservableObject {
                 Thread.sleep(forTimeInterval: 1.0)
             }
             // The prompt belongs to StayPlay; keep it in front so it can't slip behind other windows.
-            DispatchQueue.main.sync { NSApp.activate(ignoringOtherApps: true) }
+            DispatchQueue.main.async { NSApp.activate(ignoringOtherApps: true) }
             let status = Self.query(bundleID: bundleID, ask: true)
             self.store(status, for: bundleID)
             DispatchQueue.main.async {

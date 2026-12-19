@@ -15,6 +15,8 @@ import StayPlayCore
 /// - If macOS disables the tap anyway (`tapDisabledByTimeout` / `tapDisabledByUserInput`), the
 ///   callback re-enables it at once, and a health check re-enables or recreates it every few seconds.
 /// - The callback does no work beyond decoding: commands are dispatched to a background queue.
+/// - A watchdog switches the tap off for good (until the user turns it back on) when the callback
+///   stalls, macOS keeps disabling the tap, or the main thread stops responding. See `TapSafetyBreaker`.
 final class MediaKeyTap {
     struct Settings: Equatable {
         var interceptedKeys: Set<MediaKey>
@@ -47,7 +49,17 @@ final class MediaKeyTap {
     /// Called on a background queue when macOS disabled the tap and StayPlay re-enabled it.
     var onTapReenabled: ((String) -> Void)?
 
+    /// Called on the main thread when the watchdog switched the tap off. It is not restarted automatically.
+    var onTripped: ((String) -> Void)?
+
     private let lock = NSLock()
+    private var breaker = TapSafetyBreaker()
+    private var callbackStartedNanos: UInt64 = 0 // 0 = no callback running
+    private var pendingTrip: String?
+    private var tripped: String?
+    private var pingSentAt: Date?
+    private var watchdog: DispatchSourceTimer?
+    private let watchdogQueue = DispatchQueue(label: "com.overkloker.stayplay.tap-watchdog", qos: .userInitiated)
     private var settings: Settings
     private var port: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -63,6 +75,21 @@ final class MediaKeyTap {
     var status: Status {
         lock.lock(); defer { lock.unlock() }
         return _status
+    }
+
+    /// True after the watchdog switched the tap off. `start()` refuses until `resetSafety()`.
+    var isTripped: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return tripped != nil
+    }
+
+    /// The user explicitly turned media keys back on.
+    func resetSafety() {
+        lock.lock()
+        tripped = nil
+        pendingTrip = nil
+        breaker.reset()
+        lock.unlock()
     }
 
     var isRunning: Bool {
@@ -88,6 +115,11 @@ final class MediaKeyTap {
     @discardableResult
     func start() -> Bool {
         stop(notify: false)
+
+        lock.lock()
+        let blocked = tripped != nil
+        lock.unlock()
+        if blocked { return false }
 
         let current = currentSettings()
         var mask = CGEventMask(1) << CGEventMask(MediaKeyDecoder.systemDefinedEventType)
@@ -123,7 +155,6 @@ final class MediaKeyTap {
             return false
         }
 
-        let ready = DispatchSemaphore(value: 0)
         let tapThread = Thread { [weak self] in
             let loop = CFRunLoopGetCurrent()
             if let self = self {
@@ -133,7 +164,7 @@ final class MediaKeyTap {
             }
             CFRunLoopAddSource(loop, source, .commonModes)
             CGEvent.tapEnable(tap: newPort, enable: true)
-            ready.signal()
+            // Returns by itself once the port is invalidated (no sources left).
             CFRunLoopRun()
         }
         tapThread.name = "com.overkloker.stayplay.event-tap"
@@ -147,7 +178,7 @@ final class MediaKeyTap {
         lock.unlock()
 
         tapThread.start()
-        _ = ready.wait(timeout: .now() + 2)
+        startWatchdog()
 
         setStatus(.active(location: location))
         Log.tap.info("Event tap active at \(location, privacy: .public) level.")
@@ -163,12 +194,17 @@ final class MediaKeyTap {
         let oldPort = port
         let oldSource = runLoopSource
         let oldLoop = runLoop
+        let oldWatchdog = watchdog
+        watchdog = nil
+        pingSentAt = nil
+        callbackStartedNanos = 0
         port = nil
         runLoopSource = nil
         runLoop = nil
         thread = nil
         lock.unlock()
 
+        oldWatchdog?.cancel()
         if let oldPort = oldPort {
             CGEvent.tapEnable(tap: oldPort, enable: false)
         }
@@ -203,12 +239,35 @@ final class MediaKeyTap {
 
     // MARK: - Callback (runs on the tap thread)
 
+    /// Times the real work, so the watchdog can see a slow or stuck callback.
     fileprivate func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        let started = DispatchTime.now().uptimeNanoseconds
+        lock.lock()
+        callbackStartedNanos = started
+        lock.unlock()
+
+        let result = process(type: type, event: event)
+
+        let elapsed = Double(DispatchTime.now().uptimeNanoseconds &- started) / 1_000_000_000
+        lock.lock()
+        callbackStartedNanos = 0
+        if elapsed >= TapSafetyBreaker.slowCallbackThreshold,
+           let reason = breaker.record(.slowCallback, at: Date()) {
+            pendingTrip = reason
+        }
+        lock.unlock()
+        return result
+    }
+
+    private func process(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             lock.lock()
             let current = port
+            if let reason = breaker.record(.tapDisabled, at: Date()) { pendingTrip = reason }
+            let tripping = pendingTrip != nil
             lock.unlock()
-            if let current = current {
+            // Re-enable at once, unless this is the repeat that trips the breaker.
+            if let current = current, !tripping {
                 CGEvent.tapEnable(tap: current, enable: true)
             }
             let reason = type == .tapDisabledByTimeout ? "timeout" : "user input"
@@ -255,6 +314,71 @@ final class MediaKeyTap {
         }
 
         return Unmanaged.passUnretained(event)
+    }
+
+    // MARK: - Watchdog (own queue, never the tap thread or main)
+
+    private func startWatchdog() {
+        let timer = DispatchSource.makeTimerSource(queue: watchdogQueue)
+        timer.schedule(deadline: .now() + 0.5, repeating: 0.5, leeway: .milliseconds(100))
+        timer.setEventHandler { [weak self] in self?.watchdogTick() }
+        lock.lock()
+        let old = watchdog
+        watchdog = timer
+        lock.unlock()
+        old?.cancel()
+        timer.resume()
+    }
+
+    private func watchdogTick() {
+        lock.lock()
+        let pending = pendingTrip
+        let started = callbackStartedNanos
+        let ping = pingSentAt
+        lock.unlock()
+
+        if let pending = pending {
+            trip(pending)
+            return
+        }
+        if started != 0 {
+            let elapsed = Double(DispatchTime.now().uptimeNanoseconds &- started) / 1_000_000_000
+            if TapSafetyBreaker.isCallbackStuck(elapsed: elapsed) {
+                trip("the key handler stopped responding")
+                return
+            }
+        }
+        if let ping = ping {
+            if TapSafetyBreaker.isMainThreadStuck(elapsed: Date().timeIntervalSince(ping)) {
+                trip("StayPlay's main thread stopped responding")
+            }
+        } else {
+            lock.lock()
+            pingSentAt = Date()
+            lock.unlock()
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.lock.lock()
+                self.pingSentAt = nil
+                self.lock.unlock()
+            }
+        }
+    }
+
+    /// Switches the tap off and keeps it off: nothing restarts it except `resetSafety()` + `start()`.
+    private func trip(_ reason: String) {
+        lock.lock()
+        if tripped != nil {
+            lock.unlock()
+            return
+        }
+        tripped = reason
+        lock.unlock()
+        stop(notify: false)
+        Log.tap.fault("Event tap switched off for safety: \(reason, privacy: .public)")
+        setStatus(.failed("Paused for safety: \(reason)."))
+        let callback = onTripped
+        DispatchQueue.main.async { callback?(reason) }
     }
 
     private func currentSettings() -> Settings {

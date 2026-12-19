@@ -37,6 +37,8 @@ public struct StayPlayConfig: Codable, Equatable {
     /// How often the Now Playing proxy re-asserts itself, in seconds.
     public var nowPlayingReclaimSeconds: Double
     public var hasCompletedOnboarding: Bool
+    /// False after the user pressed "Pause Media Keys" or a safety trip. The tap stays off until re-enabled.
+    public var captureEnabled: Bool
 
     public init() {
         version = Self.currentVersion
@@ -54,6 +56,7 @@ public struct StayPlayConfig: Codable, Equatable {
         nowPlayingProxyEnabled = false
         nowPlayingReclaimSeconds = 10
         hasCompletedOnboarding = false
+        captureEnabled = true
     }
 
     public static let `default` = StayPlayConfig()
@@ -78,7 +81,7 @@ public struct StayPlayConfig: Codable, Equatable {
         case version, baseMode, pin, priorities, interceptedKeys, pauseOtherOnSwitch
         case launchTopPriorityWhenIdle, systemFallbackWhenNoTarget, pinShortcutEnabled = "pinShortcutOptIn"
         case debugLogging, stickinessMinutes, extraVideoDomains, nowPlayingProxyEnabled
-        case nowPlayingReclaimSeconds, hasCompletedOnboarding
+        case nowPlayingReclaimSeconds, hasCompletedOnboarding, captureEnabled
     }
 
     public init(from decoder: Decoder) throws {
@@ -99,6 +102,7 @@ public struct StayPlayConfig: Codable, Equatable {
         nowPlayingProxyEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .nowPlayingProxyEnabled)) ?? d.nowPlayingProxyEnabled
         nowPlayingReclaimSeconds = (try? c.decodeIfPresent(Double.self, forKey: .nowPlayingReclaimSeconds)) ?? d.nowPlayingReclaimSeconds
         hasCompletedOnboarding = (try? c.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding)) ?? d.hasCompletedOnboarding
+        captureEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .captureEnabled)) ?? d.captureEnabled
     }
 
     // MARK: JSON helpers

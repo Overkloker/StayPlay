@@ -355,10 +355,12 @@ private struct IssuesSection: View {
                             Button("Open") { model.permissions.openAccessibilitySettings() }.controlSize(.small)
                         case .openAutomation:
                             Button("Allow…") { WindowManager.shared.showOnboarding() }.controlSize(.small)
+                        case .enableCapture:
+                            Button("Turn On") { model.enableCapture() }.controlSize(.small).buttonStyle(.borderedProminent)
                         case .javaScriptHelp, .none:
                             EmptyView()
                         }
-                        if issue.id != "accessibility" {
+                        if issue.id != "accessibility" && issue.id != "safety" {
                             Button {
                                 model.dismissIssue(issue)
                             } label: {
@@ -379,8 +381,17 @@ private struct IssuesSection: View {
 // MARK: - Footer
 
 private struct FooterRow: View {
+    @EnvironmentObject var model: AppModel
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
+            if model.isTapActive {
+                Button {
+                    model.suspendCapture()
+                } label: {
+                    Label("Pause Media Keys (emergency stop)", systemImage: "pause.circle")
+                }
+            }
             Button {
                 PermissionsManager.shared.refreshNow()
                 WindowManager.shared.showOnboarding()
