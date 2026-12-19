@@ -147,6 +147,10 @@ final class BrowserVideoController: PlayerController {
     }
 
     func allTabs() -> Result<[BrowserTab], ControllerError> {
+        // Never trigger a system prompt from a background refresh.
+        guard AutomationPermissions.shared.isAuthorized(info.bundleID) else {
+            return .failure(.automationDenied(app: info.name))
+        }
         switch runner.run(tabListScript) {
         case .success(let descriptor):
             return .success(parseTabs(descriptor))

@@ -354,7 +354,7 @@ private struct IssuesSection: View {
                         case .openAccessibility:
                             Button("Open") { model.permissions.openAccessibilitySettings() }.controlSize(.small)
                         case .openAutomation:
-                            Button("Open") { model.permissions.openAutomationSettings() }.controlSize(.small)
+                            Button("Allow…") { WindowManager.shared.showOnboarding() }.controlSize(.small)
                         case .javaScriptHelp, .none:
                             EmptyView()
                         }
@@ -380,7 +380,14 @@ private struct IssuesSection: View {
 
 private struct FooterRow: View {
     var body: some View {
-        HStack(spacing: 4) {
+        VStack(alignment: .leading, spacing: 2) {
+            Button {
+                PermissionsManager.shared.refreshNow()
+                WindowManager.shared.showOnboarding()
+            } label: {
+                Label("Check Permissions…", systemImage: "checkmark.shield")
+            }
+            HStack(spacing: 4) {
             Button {
                 WindowManager.shared.showSettings()
             } label: {
@@ -398,6 +405,7 @@ private struct FooterRow: View {
                 Label("Quit", systemImage: "power")
             }
             .keyboardShortcut("q")
+            }
         }
         .buttonStyle(MenuRowButtonStyle())
         .labelStyle(.titleAndIcon)

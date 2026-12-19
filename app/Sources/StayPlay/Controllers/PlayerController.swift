@@ -32,7 +32,7 @@ enum ControllerError: Error, Equatable {
         case .notInstalled(let app):
             return "\(app) isn't installed."
         case .automationDenied(let app):
-            return "StayPlay isn't allowed to control \(app). Turn it on in System Settings › Privacy & Security › Automation."
+            return "StayPlay isn't allowed to control \(app) yet. Open StayPlay › Check Permissions… and press Allow next to \(app)."
         case .javaScriptDisabled(let app):
             return Self.javaScriptHelp(for: app)
         case .noMediaFound(let app):

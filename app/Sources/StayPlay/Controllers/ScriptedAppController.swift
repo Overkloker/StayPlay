@@ -37,6 +37,12 @@ final class ScriptedAppController: PlayerController {
         guard isRunning else {
             return .notRunning(bundleID: info.bundleID, name: info.name, kind: info.kind)
         }
+        // Never trigger a system prompt from a background refresh.
+        guard AutomationPermissions.shared.isAuthorized(info.bundleID) else {
+            return MediaSource(bundleID: info.bundleID, name: info.name, kind: info.kind,
+                               isRunning: true, state: .unknown, hasVideo: false,
+                               detail: "Not allowed yet — open Check Permissions")
+        }
         let state: PlaybackState
         switch runner.runString(scripts.state) {
         case .success(let value):
@@ -69,6 +75,9 @@ final class ScriptedAppController: PlayerController {
     }
 
     private func run(_ source: String, label: String) -> ControllerResult {
+        guard AutomationPermissions.shared.isAuthorized(info.bundleID) else {
+            return .failure(.automationDenied(app: info.name))
+        }
         switch runner.run(source) {
         case .success:
             return .success(label)

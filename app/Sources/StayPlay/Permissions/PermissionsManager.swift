@@ -11,6 +11,8 @@ final class PermissionsManager: ObservableObject {
     static let shared = PermissionsManager()
 
     @Published private(set) var accessibilityGranted: Bool
+    /// Input Monitoring (listening to keyboard events). Checked without prompting.
+    @Published private(set) var inputMonitoringGranted: Bool
 
     /// Called on the main thread whenever `accessibilityGranted` changes.
     var onAccessibilityChange: ((Bool) -> Void)?
@@ -23,6 +25,23 @@ final class PermissionsManager: ObservableObject {
 
     private init() {
         accessibilityGranted = AXIsProcessTrusted()
+        inputMonitoringGranted = CGPreflightListenEventAccess()
+    }
+
+    /// Re-reads every permission right now (cheap, never prompts).
+    func refreshNow() {
+        setGranted(AXIsProcessTrusted())
+        let listen = CGPreflightListenEventAccess()
+        DispatchQueue.main.async {
+            if self.inputMonitoringGranted != listen { self.inputMonitoringGranted = listen }
+        }
+    }
+
+    /// Shows the Input Monitoring prompt once; afterwards the pane has to be used.
+    func requestInputMonitoring() {
+        let granted = CGRequestListenEventAccess()
+        if !granted { openInputMonitoringSettings() }
+        startPolling()
     }
 
     /// Shows the system prompt (once per app identity) and starts polling for the change.
@@ -43,7 +62,7 @@ final class PermissionsManager: ObservableObject {
         let start = {
             guard self.pollTimer == nil else { return }
             let timer = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in
-                self?.setGranted(AXIsProcessTrusted())
+                self?.refreshNow()
             }
             timer.tolerance = 0.5
             RunLoop.main.add(timer, forMode: .common)
