@@ -82,9 +82,25 @@ final class WindowManager: NSObject, NSWindowDelegate {
     }
 
     private func bringForward(_ window: NSWindow) {
+        dismissMenuBarPopover()
         NSApp.activate(ignoringOtherApps: true)
+        // The menu bar popover floats above normal windows; stay above it until it is gone.
+        window.level = .floating
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak window] in
+            window?.level = .normal
+        }
+    }
+
+    /// Closes the MenuBarExtra popover, so the window that was just opened isn't hidden behind it.
+    private func dismissMenuBarPopover() {
+        let ours = Set(windows.values.map { ObjectIdentifier($0) })
+        for window in NSApp.windows where window is NSPanel && !ours.contains(ObjectIdentifier(window)) {
+            if window.isVisible, NSStringFromClass(type(of: window)).contains("MenuBarExtra") {
+                window.orderOut(nil)
+            }
+        }
     }
 
     func windowWillClose(_ notification: Notification) {

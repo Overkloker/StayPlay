@@ -51,12 +51,17 @@ public struct Decision: Equatable {
     public var reason: String
     /// True when the active pin has expired. The caller should clear it.
     public var pinExpired: Bool
+    /// Every eligible source that is playing right now, best first (video before music in Video
+    /// First, otherwise list order). Play/Pause pauses all of them, so the sound really stops.
+    public var activeSources: [MediaSource]
 
-    public init(target: MediaSource?, rule: DecisionRule, reason: String, pinExpired: Bool = false) {
+    public init(target: MediaSource?, rule: DecisionRule, reason: String, pinExpired: Bool = false,
+                activeSources: [MediaSource] = []) {
         self.target = target
         self.rule = rule
         self.reason = reason
         self.pinExpired = pinExpired
+        self.activeSources = activeSources
     }
 }
 
@@ -125,6 +130,21 @@ public struct PriorityEngine {
     // MARK: - Base modes
 
     private func evaluate(base: BaseMode, index: SourceIndex, lastTarget: LastTarget?, now: Date) -> Decision {
+        var decision = evaluateTarget(base: base, index: index, lastTarget: lastTarget, now: now)
+        guard let target = decision.target, target.isPlaying else { return decision }
+        var active = index.enabledEntries
+            .filter { base == .videoFirstIfActive || $0.kind == .music }
+            .map { index.source(for: $0) }
+            .filter { $0.isPlaying && $0.isControllable }
+        if base == .videoFirstIfActive {
+            // Stable: video sources first, each group in list order.
+            active = active.filter { $0.kind != .music } + active.filter { $0.kind == .music }
+        }
+        decision.activeSources = active
+        return decision
+    }
+
+    private func evaluateTarget(base: BaseMode, index: SourceIndex, lastTarget: LastTarget?, now: Date) -> Decision {
         let eligible: [MediaSource] = index.enabledEntries
             .filter { base == .videoFirstIfActive || $0.kind == .music }
             .map { index.source(for: $0) }

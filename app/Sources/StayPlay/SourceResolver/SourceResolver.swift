@@ -28,6 +28,7 @@ final class SourceResolver {
 
     /// Returns snapshots in the order of `bundleIDs`.
     func resolve(bundleIDs: [String], includeBrowsers: Bool) -> [MediaSource] {
+        let audible = AudioActivityProbe.outputtingBundleIDs()
         var seen = Set<String>()
         var result: [MediaSource] = []
         for bundleID in bundleIDs where seen.insert(bundleID).inserted {
@@ -43,7 +44,15 @@ final class SourceResolver {
                                           detail: "Not scanned in this mode"))
                 continue
             }
-            result.append(controller.currentSource())
+            var source = controller.currentSource()
+            // JavaScript is off, so the tab can't be asked. If the browser is audibly playing,
+            // trust the system's audio activity instead of treating it as silent.
+            if info.kind == .browser, source.hasVideo, source.state == .unknown,
+               let audible = audible, audible.contains(where: { $0 == info.bundleID || $0.hasPrefix(info.bundleID + ".") }) {
+                source.state = .playing
+                source.detail = (source.detail ?? "") + " (audible)"
+            }
+            result.append(source)
         }
         return result
     }

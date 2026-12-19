@@ -361,12 +361,31 @@ final class AppModel: ObservableObject {
                 if config.pauseOtherOnSwitch && command == .playPause && target.isRunning && !target.isPlaying {
                     pauseOthers(except: target, in: sources)
                 }
-                switch controller.perform(command) {
-                case .success(let message):
-                    outcome = "ok (\(message))"
-                    lastTarget = LastTarget(bundleID: target.bundleID, at: Date())
-                case .failure(let error):
-                    failure = error
+                if command == .playPause && decision.activeSources.count > 1 {
+                    // Several sources are playing: stop all of them, so the sound really stops.
+                    var paused: [String] = []
+                    for source in decision.activeSources {
+                        guard let other = registry.controller(for: source.bundleID) else { continue }
+                        switch other.perform(.pause) {
+                        case .success:
+                            paused.append(source.name)
+                        case .failure(let error):
+                            if source.bundleID == target.bundleID { failure = error }
+                            trace.warning("Key", "Couldn't pause \(source.name): \(error.message)")
+                        }
+                    }
+                    if failure == nil {
+                        outcome = "ok (paused \(paused.joined(separator: " + ")))"
+                        lastTarget = LastTarget(bundleID: target.bundleID, at: Date())
+                    }
+                } else {
+                    switch controller.perform(command) {
+                    case .success(let message):
+                        outcome = "ok (\(message))"
+                        lastTarget = LastTarget(bundleID: target.bundleID, at: Date())
+                    case .failure(let error):
+                        failure = error
+                    }
                 }
             }
         } else if decision.target != nil {
@@ -500,10 +519,12 @@ final class AppModel: ObservableObject {
                                                                            sources: sources,
                                                                            lastTarget: lastTarget,
                                                                            now: Date())
+        let problems = sourceProblems(for: config)
         trace.debug("Resolver", "Snapshot: \(sources.map(\.traceSummary).joined(separator: ", ")) → preview: \(decision.target?.name ?? "none") (\(decision.rule.title))")
         DispatchQueue.main.async {
             self.sources = sources
             self.preview = decision
+            self.syncSourceIssues(problems)
             if decision.pinExpired { self.expirePin() }
         }
         if trace.isDebugEnabled {
@@ -511,6 +532,43 @@ final class AppModel: ObservableObject {
                 self?.systemNowPlaying = name
             }
         }
+    }
+
+    /// Browsers the user relies on that StayPlay can't read yet: (bundle id, name, kind of problem).
+    private func sourceProblems(for config: StayPlayConfig) -> [(id: String, name: String, javaScript: Bool)] {
+        var result: [(id: String, name: String, javaScript: Bool)] = []
+        for entry in config.priorities where entry.enabled {
+            guard let info = PlayerCatalog.info(for: entry.bundleID), info.kind == .browser,
+                  !NSRunningApplication.runningApplications(withBundleIdentifier: info.bundleID).isEmpty else { continue }
+            if !AutomationPermissions.shared.isAuthorized(info.bundleID) {
+                result.append((info.bundleID, info.name, false))
+            } else if (registry.controller(for: info.bundleID) as? BrowserVideoController)?.javaScriptBlocked == true {
+                result.append((info.bundleID, info.name, true))
+            }
+        }
+        return result
+    }
+
+    private func syncSourceIssues(_ problems: [(id: String, name: String, javaScript: Bool)]) {
+        let browserIDs = Set(PlayerCatalog.all.filter { $0.kind == .browser }.map(\.bundleID))
+        // Replace issues for browsers with the live state; keep every other issue as it is.
+        var list = issues.filter { issue in
+            guard let dash = issue.id.firstIndex(of: "-") else { return true }
+            let prefix = issue.id[..<dash]
+            guard prefix == "automation" || prefix == "javascript" else { return true }
+            let bundleID = String(issue.id[issue.id.index(after: dash)...])
+            return !browserIDs.contains(bundleID)
+        }
+        for problem in problems {
+            if problem.javaScript {
+                list.append(Issue(id: "javascript-\(problem.id)", title: "Allow JavaScript in \(problem.name)",
+                                  detail: ControllerError.javaScriptHelp(for: problem.name), action: .javaScriptHelp))
+            } else {
+                list.append(Issue(id: "automation-\(problem.id)", title: "Allow StayPlay to control \(problem.name)",
+                                  detail: ControllerError.automationDenied(app: problem.name).message, action: .openAutomation))
+            }
+        }
+        if list != issues { issues = list }
     }
 
     /// The menu is open: refresh now and every few seconds while visible.
