@@ -28,12 +28,17 @@ final class PermissionsManager: ObservableObject {
         inputMonitoringGranted = CGPreflightListenEventAccess()
     }
 
-    /// Re-reads every permission right now (cheap, never prompts).
+    private let probeQueue = DispatchQueue(label: "com.overkloker.stayplay.permission-probe", qos: .utility)
+
+    /// Re-reads Input Monitoring right now, off the main thread. Call on demand only
+    /// (window opened, app became active, button pressed), never from a fast timer.
     func refreshNow() {
         setGranted(AXIsProcessTrusted())
-        let listen = CGPreflightListenEventAccess()
-        DispatchQueue.main.async {
-            if self.inputMonitoringGranted != listen { self.inputMonitoringGranted = listen }
+        probeQueue.async {
+            let listen = CGPreflightListenEventAccess()
+            DispatchQueue.main.async {
+                if self.inputMonitoringGranted != listen { self.inputMonitoringGranted = listen }
+            }
         }
     }
 
@@ -61,8 +66,9 @@ final class PermissionsManager: ObservableObject {
     func startPolling() {
         let start = {
             guard self.pollTimer == nil else { return }
-            let timer = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in
-                self?.refreshNow()
+            let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
+                // Only the cheap Accessibility check runs on the timer.
+                self?.setGranted(AXIsProcessTrusted())
             }
             timer.tolerance = 0.5
             RunLoop.main.add(timer, forMode: .common)

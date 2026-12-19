@@ -4,8 +4,26 @@ import Foundation
 /// Asks Core Audio which processes are producing sound right now (macOS 14.2+).
 /// Browsers play through helper processes whose bundle ids start with the browser's own id.
 enum AudioActivityProbe {
+    private static let lock = NSLock()
+    private static var cached: (date: Date, value: Set<String>?)?
+
     /// Bundle ids of processes currently outputting audio, or nil when the system can't say.
+    /// The answer is reused for two seconds so frequent refreshes don't hammer coreaudiod.
     static func outputtingBundleIDs() -> Set<String>? {
+        lock.lock()
+        if let hit = cached, Date().timeIntervalSince(hit.date) < 2 {
+            lock.unlock()
+            return hit.value
+        }
+        lock.unlock()
+        let value = query()
+        lock.lock()
+        cached = (Date(), value)
+        lock.unlock()
+        return value
+    }
+
+    private static func query() -> Set<String>? {
         guard #available(macOS 14.2, *) else { return nil }
         let system = AudioObjectID(kAudioObjectSystemObject)
         var listAddress = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,

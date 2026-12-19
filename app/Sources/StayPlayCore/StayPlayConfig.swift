@@ -47,7 +47,7 @@ public struct StayPlayConfig: Codable, Equatable {
         pauseOtherOnSwitch = false
         launchTopPriorityWhenIdle = true
         systemFallbackWhenNoTarget = false
-        pinShortcutEnabled = true
+        pinShortcutEnabled = false
         debugLogging = false
         stickinessMinutes = 10
         extraVideoDomains = []
@@ -76,7 +76,7 @@ public struct StayPlayConfig: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case version, baseMode, pin, priorities, interceptedKeys, pauseOtherOnSwitch
-        case launchTopPriorityWhenIdle, systemFallbackWhenNoTarget, pinShortcutEnabled
+        case launchTopPriorityWhenIdle, systemFallbackWhenNoTarget, pinShortcutEnabled = "pinShortcutOptIn"
         case debugLogging, stickinessMinutes, extraVideoDomains, nowPlayingProxyEnabled
         case nowPlayingReclaimSeconds, hasCompletedOnboarding
     }

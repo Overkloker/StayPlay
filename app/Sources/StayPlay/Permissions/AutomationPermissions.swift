@@ -28,11 +28,14 @@ final class AutomationPermissions: ObservableObject {
     @Published private(set) var statuses: [String: AutomationStatus] = [:]
     /// Bundle id of the app whose prompt is currently showing, if any.
     @Published private(set) var requesting: String?
+    /// Installed players, looked up once per refresh (never in a SwiftUI body).
+    @Published private(set) var installed: [PlayerInfo] = AutomationPermissions.installedPlayers
 
     private let queue = DispatchQueue(label: "com.overkloker.stayplay.automation", qos: .userInitiated)
     private let lock = NSLock()
     private var cache: [String: (status: AutomationStatus, date: Date)] = [:]
-    private let cacheTTL: TimeInterval = 3
+    private let cacheTTL: TimeInterval = 10
+    private var refreshing = false
 
     private init() {}
 
@@ -85,15 +88,29 @@ final class AutomationPermissions: ObservableObject {
 
     /// Re-reads every installed player's status without prompting.
     func refresh() {
+        lock.lock()
+        if refreshing {
+            lock.unlock()
+            return
+        }
+        refreshing = true
+        lock.unlock()
         queue.async {
+            defer {
+                self.lock.lock()
+                self.refreshing = false
+                self.lock.unlock()
+            }
             var result: [String: AutomationStatus] = [:]
-            for info in Self.installedPlayers {
+            let players = Self.installedPlayers
+            for info in players {
                 let status = Self.query(bundleID: info.bundleID, ask: false)
                 self.store(status, for: info.bundleID)
                 result[info.bundleID] = status
             }
             DispatchQueue.main.async {
                 if self.statuses != result { self.statuses = result }
+                if self.installed != players { self.installed = players }
             }
         }
     }

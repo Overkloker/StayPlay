@@ -9,7 +9,6 @@ struct OnboardingView: View {
     @EnvironmentObject var store: ConfigStore
     @EnvironmentObject var permissions: PermissionsManager
     @ObservedObject private var automation = AutomationPermissions.shared
-    private let ticker = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -78,7 +77,8 @@ struct OnboardingView: View {
             permissions.refreshNow()
             automation.refresh()
         }
-        .onReceive(ticker) { _ in
+        // No timer: statuses are re-read when the user comes back from System Settings.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             permissions.refreshNow()
             automation.refresh()
         }
@@ -127,7 +127,7 @@ private struct AutomationCard: View {
     @ObservedObject var automation: AutomationPermissions
     @ObservedObject var permissions: PermissionsManager
 
-    private var players: [PlayerInfo] { AutomationPermissions.installedPlayers }
+    private var players: [PlayerInfo] { automation.installed }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
