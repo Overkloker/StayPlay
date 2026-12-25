@@ -5,7 +5,7 @@ import StayPlayCore
 ///
 /// - Native players (Spotify, Music, VLC) are asked for their state with AppleScript; this is
 ///   fast (a few ms) and accurate.
-/// - Browsers are scanned only when the current mode needs them (Video First, a pinned browser,
+/// - Browsers are scanned only when the current mode needs them (All Sources, a pinned browser,
 ///   or "pause other source"). This avoids needless Automation prompts and Apple Events.
 /// - Apps that aren't running are never sent Apple Events (that would launch them).
 ///
@@ -50,9 +50,10 @@ final class SourceResolver {
                 continue
             }
             var source = controller.currentSource()
-            // JavaScript is off, so the tab can't be asked. If the browser is audibly playing,
-            // trust the system's audio activity instead of treating it as silent.
-            if info.kind == .browser, source.hasVideo, source.state == .unknown,
+            // The browser can't be asked (Automation or JavaScript from Apple Events is off). If it
+            // is audibly playing, trust the system's audio activity instead of treating it as silent,
+            // so it keeps its place in the list instead of handing the key to a lower source.
+            if info.kind == .browser, source.isBlocked, source.state == .unknown,
                let audible = audibleIDs(), audible.contains(where: { $0 == info.bundleID || $0.hasPrefix(info.bundleID + ".") }) {
                 source.state = .playing
                 source.detail = (source.detail ?? "") + " (audible)"

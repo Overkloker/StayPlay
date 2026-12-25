@@ -419,7 +419,7 @@ final class AppModel: ObservableObject {
                 if config.pauseOtherOnSwitch && command == .playPause && target.isRunning && !target.isPlaying {
                     pauseOthers(except: target, in: sources)
                 }
-                if command == .playPause && decision.activeSources.count > 1 {
+                if command == .playPause && config.pauseAllWhenSeveralPlay && decision.activeSources.count > 1 {
                     // Several sources are playing: stop all of them, so the sound really stops.
                     var paused: [String] = []
                     for source in decision.activeSources {

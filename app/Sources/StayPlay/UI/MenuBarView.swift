@@ -135,7 +135,7 @@ private enum ModeChoice: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .music: return "Music Only"
-        case .video: return "Video First"
+        case .video: return "All Sources"
         case .pin: return "Pin"
         }
     }

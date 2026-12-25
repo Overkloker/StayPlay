@@ -39,7 +39,7 @@ final class PriorityEngineTests: XCTestCase {
         let d = engine.decide(mode: .musicOnly, fallback: .musicOnly, priorities: priorities,
                               sources: [chrome(.playing), spotify(.paused)], now: now)
         XCTAssertEqual(d.target?.bundleID, PlayerCatalog.spotify.bundleID)
-        XCTAssertEqual(d.rule, .topRunning)
+        XCTAssertEqual(d.rule, .resumable)
     }
 
     func testMusicOnlyPrefersPlayingSourceOverHigherPriority() {
@@ -58,34 +58,57 @@ final class PriorityEngineTests: XCTestCase {
         XCTAssertEqual(d.rule, .topNotRunning)
     }
 
-    // MARK: Video First
+    // MARK: All Sources: whoever plays gets the key, the list order decides the rest
 
-    func testVideoFirstPicksPlayingVideoOverPlayingMusic() {
+    func testPlayingSourceWinsOverHigherPausedSource() {
         let d = engine.decide(mode: .videoFirstIfActive, fallback: .musicOnly, priorities: priorities,
-                              sources: [spotify(.playing), chrome(.playing)], now: now)
+                              sources: [spotify(.paused), chrome(.playing)], now: now)
         XCTAssertEqual(d.target?.bundleID, PlayerCatalog.chrome.bundleID)
-        XCTAssertEqual(d.rule, .activeVideo)
-    }
-
-    func testVideoFirstPicksVideoAppInPriorityOrder() {
-        let d = engine.decide(mode: .videoFirstIfActive, fallback: .musicOnly, priorities: priorities,
-                              sources: [chrome(.playing), vlc(.playing)], now: now)
-        XCTAssertEqual(d.target?.bundleID, PlayerCatalog.vlc.bundleID)
-    }
-
-    func testVideoFirstFallsBackToPlayingMusicWhenNoVideoPlays() {
-        let d = engine.decide(mode: .videoFirstIfActive, fallback: .musicOnly, priorities: priorities,
-                              sources: [spotify(.playing), chrome(.paused)], now: now)
-        XCTAssertEqual(d.target?.bundleID, PlayerCatalog.spotify.bundleID)
         XCTAssertEqual(d.rule, .playing)
     }
 
-    func testVideoFirstResumesRecentlyPausedVideo() {
-        let last = LastTarget(bundleID: PlayerCatalog.chrome.bundleID, at: now.addingTimeInterval(-30))
+    func testListOrderNotKindDecidesBetweenPlayingSources() {
+        // Music above Chrome: Music wins. The old Video First rule picked Chrome either way.
+        let musicFirst = [PriorityEntry(PlayerCatalog.appleMusic), PriorityEntry(PlayerCatalog.chrome)]
+        let d1 = engine.decide(mode: .videoFirstIfActive, fallback: .musicOnly, priorities: musicFirst,
+                               sources: [music(.playing), chrome(.playing)], now: now)
+        XCTAssertEqual(d1.target?.bundleID, PlayerCatalog.appleMusic.bundleID)
+
+        let chromeFirst = [PriorityEntry(PlayerCatalog.chrome), PriorityEntry(PlayerCatalog.appleMusic)]
+        let d2 = engine.decide(mode: .videoFirstIfActive, fallback: .musicOnly, priorities: chromeFirst,
+                               sources: [music(.playing), chrome(.playing)], now: now)
+        XCTAssertEqual(d2.target?.bundleID, PlayerCatalog.chrome.bundleID)
+    }
+
+    func testVideoAppInListOrder() {
+        let d = engine.decide(mode: .videoFirstIfActive, fallback: .musicOnly, priorities: priorities,
+                              sources: [chrome(.playing), vlc(.playing)], now: now)
+        // VLC is above Chrome in `priorities`.
+        XCTAssertEqual(d.target?.bundleID, PlayerCatalog.vlc.bundleID)
+    }
+
+    func testRecentlyControlledSourceResumes() {
+        let last = LastTarget(bundleID: PlayerCatalog.chrome.bundleID, at: now.addingTimeInterval(-10))
         let d = engine.decide(mode: .videoFirstIfActive, fallback: .musicOnly, priorities: priorities,
                               sources: [spotify(.paused), chrome(.paused)], lastTarget: last, now: now)
         XCTAssertEqual(d.target?.bundleID, PlayerCatalog.chrome.bundleID)
         XCTAssertEqual(d.rule, .recent)
+    }
+
+    func testDefaultStickinessIsShortSoListOrderReturns() {
+        let shortEngine = PriorityEngine()
+        let last = LastTarget(bundleID: PlayerCatalog.chrome.bundleID, at: now.addingTimeInterval(-60))
+        let d = shortEngine.decide(mode: .videoFirstIfActive, fallback: .musicOnly, priorities: priorities,
+                                   sources: [spotify(.paused), chrome(.paused)], lastTarget: last, now: now)
+        XCTAssertEqual(d.target?.bundleID, PlayerCatalog.spotify.bundleID)
+        XCTAssertEqual(d.rule, .resumable)
+    }
+
+    func testPausedSourceBeatsHigherStoppedSource() {
+        let d = engine.decide(mode: .videoFirstIfActive, fallback: .musicOnly, priorities: priorities,
+                              sources: [spotify(.stopped), chrome(.paused)], now: now)
+        XCTAssertEqual(d.target?.bundleID, PlayerCatalog.chrome.bundleID)
+        XCTAssertEqual(d.rule, .resumable)
     }
 
     func testStickinessExpires() {
@@ -93,7 +116,7 @@ final class PriorityEngineTests: XCTestCase {
         let d = engine.decide(mode: .videoFirstIfActive, fallback: .musicOnly, priorities: priorities,
                               sources: [spotify(.paused), chrome(.paused)], lastTarget: last, now: now)
         XCTAssertEqual(d.target?.bundleID, PlayerCatalog.spotify.bundleID)
-        XCTAssertEqual(d.rule, .topRunning)
+        XCTAssertEqual(d.rule, .resumable)
     }
 
     func testBrowserWithoutMediaTabIsNotControllable() {
@@ -135,7 +158,7 @@ final class PriorityEngineTests: XCTestCase {
                               sources: [spotify(.paused), chrome(.playing), music(.paused)], now: now)
         XCTAssertTrue(d.pinExpired)
         XCTAssertEqual(d.target?.bundleID, PlayerCatalog.chrome.bundleID)
-        XCTAssertEqual(d.rule, .activeVideo)
+        XCTAssertEqual(d.rule, .playing)
     }
 
     func testPinExpiresExactlyAtDeadline() {
@@ -214,13 +237,13 @@ final class PriorityEngineTests: XCTestCase {
 
     // MARK: Several sources playing / priority order
 
-    func testVideoFirstReportsVideoThenMusicAsActive() {
+    func testActiveSourcesFollowListOrder() {
         let d = engine.decide(mode: .videoFirstIfActive, fallback: .videoFirstIfActive, priorities: priorities,
-                              sources: [spotify(.playing), chrome(.playing)], now: now)
-        XCTAssertEqual(d.target?.bundleID, PlayerCatalog.chrome.bundleID)
-        XCTAssertEqual(d.rule, .activeVideo)
+                              sources: [chrome(.playing), spotify(.playing)], now: now)
+        XCTAssertEqual(d.target?.bundleID, PlayerCatalog.spotify.bundleID)
+        XCTAssertEqual(d.rule, .playing)
         XCTAssertEqual(d.activeSources.map(\.bundleID),
-                       [PlayerCatalog.chrome.bundleID, PlayerCatalog.spotify.bundleID])
+                       [PlayerCatalog.spotify.bundleID, PlayerCatalog.chrome.bundleID])
     }
 
     func testMusicOnlyActiveSourcesExcludeBrowser() {
@@ -256,5 +279,76 @@ final class PriorityEngineTests: XCTestCase {
         let d = engine.decide(mode: .videoFirstIfActive, fallback: .videoFirstIfActive, priorities: chromeFirst,
                               sources: [spotify(.playing), chrome(.unknown)], now: now)
         XCTAssertEqual(d.target?.bundleID, PlayerCatalog.spotify.bundleID)
+    }
+
+    // MARK: Blocked browsers (no Automation / no JavaScript from Apple Events)
+
+    private func blockedChrome(_ state: PlaybackState) -> MediaSource {
+        MediaSource(bundleID: PlayerCatalog.chrome.bundleID, name: "Google Chrome", kind: .browser,
+                    isRunning: true, state: state, hasVideo: false, detail: "Not allowed", isBlocked: true)
+    }
+
+    func testAudibleBlockedBrowserAboveMusicKeepsTheKey() {
+        // The key must not fall through to Music while a higher Chrome is making sound.
+        let chromeFirst = [PriorityEntry(PlayerCatalog.chrome), PriorityEntry(PlayerCatalog.appleMusic)]
+        let d = engine.decide(mode: .videoFirstIfActive, fallback: .musicOnly, priorities: chromeFirst,
+                              sources: [music(.playing), blockedChrome(.playing)], now: now)
+        XCTAssertEqual(d.target?.bundleID, PlayerCatalog.chrome.bundleID)
+        XCTAssertEqual(d.rule, .playing)
+        XCTAssertEqual(d.activeSources.count, 2)
+    }
+
+    func testSilentBlockedBrowserIsSkipped() {
+        let chromeFirst = [PriorityEntry(PlayerCatalog.chrome), PriorityEntry(PlayerCatalog.appleMusic)]
+        let d = engine.decide(mode: .videoFirstIfActive, fallback: .musicOnly, priorities: chromeFirst,
+                              sources: [music(.paused), blockedChrome(.unknown)], now: now)
+        XCTAssertEqual(d.target?.bundleID, PlayerCatalog.appleMusic.bundleID)
+    }
+
+    func testBlockedSourceIsNotControllable() {
+        XCTAssertFalse(blockedChrome(.playing).isControllable)
+        XCTAssertTrue(blockedChrome(.playing).isPlaying)
+    }
+
+    // MARK: Order × state matrix (Music and Chrome, both orders)
+
+    func testSwappingOrderChangesTheTargetWhenStatesTie() {
+        let musicFirst = [PriorityEntry(PlayerCatalog.appleMusic), PriorityEntry(PlayerCatalog.chrome)]
+        let chromeFirst = Array(musicFirst.reversed())
+        for state in [PlaybackState.playing, .paused] {
+            let sources = [music(state), chrome(state)]
+            let a = engine.decide(mode: .videoFirstIfActive, fallback: .musicOnly, priorities: musicFirst,
+                                  sources: sources, now: now)
+            let b = engine.decide(mode: .videoFirstIfActive, fallback: .musicOnly, priorities: chromeFirst,
+                                  sources: sources, now: now)
+            XCTAssertEqual(a.target?.bundleID, PlayerCatalog.appleMusic.bundleID, "Music first, both \(state)")
+            XCTAssertEqual(b.target?.bundleID, PlayerCatalog.chrome.bundleID, "Chrome first, both \(state)")
+        }
+    }
+
+    func testPlayingSourceWinsInEitherOrder() {
+        let musicFirst = [PriorityEntry(PlayerCatalog.appleMusic), PriorityEntry(PlayerCatalog.chrome)]
+        let chromeFirst = Array(musicFirst.reversed())
+        let cases: [(MediaSource, MediaSource, String)] = [
+            (music(.playing), chrome(.paused), PlayerCatalog.appleMusic.bundleID),
+            (music(.paused), chrome(.playing), PlayerCatalog.chrome.bundleID),
+            (music(.stopped), chrome(.playing), PlayerCatalog.chrome.bundleID),
+            (music(.playing), chrome(.unknown, hasVideo: false), PlayerCatalog.appleMusic.bundleID)
+        ]
+        for (m, c, expected) in cases {
+            for order in [musicFirst, chromeFirst] {
+                let d = engine.decide(mode: .videoFirstIfActive, fallback: .musicOnly, priorities: order,
+                                      sources: [m, c], now: now)
+                XCTAssertEqual(d.target?.bundleID, expected,
+                               "Music \(m.state), Chrome \(c.state), first: \(order[0].name)")
+            }
+        }
+    }
+
+    func testMusicOnlyIgnoresBrowserInEitherOrder() {
+        let chromeFirst = [PriorityEntry(PlayerCatalog.chrome), PriorityEntry(PlayerCatalog.appleMusic)]
+        let d = engine.decide(mode: .musicOnly, fallback: .musicOnly, priorities: chromeFirst,
+                              sources: [music(.paused), chrome(.playing)], now: now)
+        XCTAssertEqual(d.target?.bundleID, PlayerCatalog.appleMusic.bundleID)
     }
 }
