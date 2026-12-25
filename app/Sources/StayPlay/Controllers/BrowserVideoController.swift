@@ -61,8 +61,10 @@ final class BrowserVideoController: PlayerController {
         case .success(let tabs):
             candidates = tabs
         case .failure(let error):
+            // Can't list tabs (usually Automation is off): visible only through audio activity.
             return MediaSource(bundleID: info.bundleID, name: info.name, kind: info.kind,
-                               isRunning: true, state: .unknown, hasVideo: false, detail: error.message)
+                               isRunning: true, state: .unknown, hasVideo: false, detail: error.message,
+                               isBlocked: true)
         }
         guard !candidates.isEmpty else {
             return MediaSource(bundleID: info.bundleID, name: info.name, kind: info.kind,
@@ -92,7 +94,8 @@ final class BrowserVideoController: PlayerController {
             ? "\(detailTab.siteName) — JavaScript from Apple Events is off"
             : "\(detailTab.siteName) — \(detailTab.title)"
         return MediaSource(bundleID: info.bundleID, name: info.name, kind: info.kind,
-                           isRunning: true, state: state, hasVideo: true, detail: detail)
+                           isRunning: true, state: state, hasVideo: true, detail: detail,
+                           isBlocked: javaScriptBlocked && state == .unknown)
     }
 
     func perform(_ command: PlayerCommand) -> ControllerResult {

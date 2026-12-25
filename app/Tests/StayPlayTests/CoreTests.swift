@@ -77,9 +77,25 @@ final class ConfigTests: XCTestCase {
         XCTAssertEqual(config.priorities, StayPlayConfig.defaultPriorities)
     }
 
+    func testOldConfigGetsShortStickinessAndPauseAll() throws {
+        let json = #"{"version":1,"baseMode":"musicOnly","stickinessMinutes":10}"#
+        let config = try StayPlayConfig.makeDecoder().decode(StayPlayConfig.self, from: Data(json.utf8))
+        XCTAssertEqual(config.version, StayPlayConfig.currentVersion)
+        XCTAssertEqual(config.stickinessMinutes, 0.5)
+        XCTAssertTrue(config.pauseAllWhenSeveralPlay)
+        XCTAssertEqual(config.baseMode, .musicOnly, "The user's chosen mode is kept")
+    }
+
+    func testCurrentConfigKeepsCustomStickiness() throws {
+        let json = #"{"version":2,"stickinessMinutes":2,"pauseAllWhenSeveralPlay":false}"#
+        let config = try StayPlayConfig.makeDecoder().decode(StayPlayConfig.self, from: Data(json.utf8))
+        XCTAssertEqual(config.stickinessMinutes, 2)
+        XCTAssertFalse(config.pauseAllWhenSeveralPlay)
+    }
+
     func testModeReflectsPin() {
         var config = StayPlayConfig()
-        XCTAssertEqual(config.mode, .musicOnly)
+        XCTAssertEqual(config.mode, .videoFirstIfActive)
         config.pin = Pin(bundleID: "com.spotify.client")
         XCTAssertEqual(config.mode, .manualPin(bundleID: "com.spotify.client", until: nil))
     }

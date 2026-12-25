@@ -6,12 +6,12 @@ public enum DecisionRule: String, Codable, Equatable, CaseIterable {
     case pinned
     /// A pin is active but the pinned app isn't running, so the fallback mode decided.
     case pinnedNotRunning
-    /// Video First: a video source is playing.
-    case activeVideo
-    /// An eligible source is playing right now.
+    /// An eligible source is playing right now (the first one in list order).
     case playing
-    /// Nothing is playing; the source that was controlled most recently is still eligible.
+    /// Nothing is playing; the source controlled a moment ago, so Pause then Play resumes it.
     case recent
+    /// Nothing is playing; the first source in the list that is paused and can resume.
+    case resumable
     /// Nothing is playing; the highest-priority running source.
     case topRunning
     /// Nothing eligible is running; the first launchable app in the list.
@@ -23,9 +23,9 @@ public enum DecisionRule: String, Codable, Equatable, CaseIterable {
         switch self {
         case .pinned: return "Pinned"
         case .pinnedNotRunning: return "Pin fallback"
-        case .activeVideo: return "Active video"
         case .playing: return "Currently playing"
-        case .recent: return "Last controlled"
+        case .recent: return "Just controlled"
+        case .resumable: return "Paused, first in list"
         case .topRunning: return "Top priority (running)"
         case .topNotRunning: return "Top priority (will launch)"
         case .noCandidates: return "No target"
@@ -51,8 +51,8 @@ public struct Decision: Equatable {
     public var reason: String
     /// True when the active pin has expired. The caller should clear it.
     public var pinExpired: Bool
-    /// Every eligible source that is playing right now, best first (video before music in Video
-    /// First, otherwise list order). Play/Pause pauses all of them, so the sound really stops.
+    /// Every eligible source that is playing right now, in list order. Play/Pause can pause all of
+    /// them (a setting, on by default), so the sound really stops.
     public var activeSources: [MediaSource]
 
     public init(target: MediaSource?, rule: DecisionRule, reason: String, pinExpired: Bool = false,
@@ -67,20 +67,21 @@ public struct Decision: Equatable {
 
 /// Pure, deterministic routing logic. It does no I/O, so it is fully unit-testable.
 ///
-/// Order of evaluation for the base modes:
-/// 1. *Video First only:* the first enabled video app or browser (in priority order) that is playing.
-/// 2. The first enabled, eligible source that is playing.
-/// 3. The most recently controlled source, if it is still controllable and within `stickiness`.
-///    This lets you pause a video and resume the same video.
-/// 4. The highest-priority running, controllable source.
-/// 5. The highest-priority launchable app (not a browser), which StayPlay can launch on Play.
+/// The rule is "whoever plays gets the key; the list order decides the rest". For the base modes:
+/// 1. The first enabled source, in list order, that is playing. A playing source StayPlay can't
+///    command (`isBlocked`) still wins here, so the key never falls through to a lower source
+///    while a higher one is making sound; the command then fails with a fix-it message.
+/// 2. The source controlled a moment ago (`stickiness`), so Pause then Play resumes it.
+/// 3. The first source in list order that is paused and can resume.
+/// 4. The first running, controllable source in list order.
+/// 5. The first launchable app (not a browser), which StayPlay can launch on Play.
 ///
-/// Music Only considers only entries of kind `.music`.
+/// The source kind never outranks the list order. Music Only only narrows the list to `.music`.
 public struct PriorityEngine {
-    /// How long the "last controlled" source keeps priority while nothing is playing.
+    /// How long the source controlled last keeps priority while nothing is playing.
     public var stickiness: TimeInterval
 
-    public init(stickiness: TimeInterval = 10 * 60) {
+    public init(stickiness: TimeInterval = 30) {
         self.stickiness = stickiness
     }
 
@@ -130,44 +131,39 @@ public struct PriorityEngine {
     // MARK: - Base modes
 
     private func evaluate(base: BaseMode, index: SourceIndex, lastTarget: LastTarget?, now: Date) -> Decision {
-        var decision = evaluateTarget(base: base, index: index, lastTarget: lastTarget, now: now)
-        guard let target = decision.target, target.isPlaying else { return decision }
-        var active = index.enabledEntries
-            .filter { base == .videoFirstIfActive || $0.kind == .music }
-            .map { index.source(for: $0) }
-            .filter { $0.isPlaying && $0.isControllable }
-        if base == .videoFirstIfActive {
-            // Stable: video sources first, each group in list order.
-            active = active.filter { $0.kind != .music } + active.filter { $0.kind == .music }
-        }
-        decision.activeSources = active
-        return decision
-    }
-
-    private func evaluateTarget(base: BaseMode, index: SourceIndex, lastTarget: LastTarget?, now: Date) -> Decision {
         let eligible: [MediaSource] = index.enabledEntries
             .filter { base == .videoFirstIfActive || $0.kind == .music }
             .map { index.source(for: $0) }
+        var decision = evaluateTarget(base: base, eligible: eligible, lastTarget: lastTarget, now: now)
+        if decision.rule == .playing {
+            decision.activeSources = eligible.filter { $0.isPlaying && ($0.isControllable || $0.isBlocked) }
+        }
+        return decision
+    }
 
+    private func evaluateTarget(base: BaseMode, eligible: [MediaSource], lastTarget: LastTarget?, now: Date) -> Decision {
         guard !eligible.isEmpty else {
             return Decision(target: nil, rule: .noCandidates,
                             reason: "No enabled sources for \(base.displayName).")
         }
 
-        if base == .videoFirstIfActive,
-           let video = eligible.first(where: { $0.kind != .music && $0.isPlaying && $0.isControllable }) {
-            return Decision(target: video, rule: .activeVideo, reason: "\(video.name) is playing video.")
-        }
-
-        if let playing = eligible.first(where: { $0.isPlaying && $0.isControllable }) {
-            return Decision(target: playing, rule: .playing, reason: "\(playing.name) is playing.")
+        if let playing = eligible.first(where: { $0.isPlaying && ($0.isControllable || $0.isBlocked) }) {
+            let reason = playing.isBlocked
+                ? "\(playing.name) is playing, but StayPlay isn't allowed to control it."
+                : "\(playing.name) is playing."
+            return Decision(target: playing, rule: .playing, reason: reason)
         }
 
         if let last = lastTarget,
            now.timeIntervalSince(last.at) <= stickiness,
            let recent = eligible.first(where: { $0.bundleID == last.bundleID && $0.isControllable }) {
             return Decision(target: recent, rule: .recent,
-                            reason: "Nothing is playing. \(recent.name) was controlled most recently.")
+                            reason: "Nothing is playing. \(recent.name) was controlled a moment ago.")
+        }
+
+        if let paused = eligible.first(where: { $0.isControllable && $0.state == .paused }) {
+            return Decision(target: paused, rule: .resumable,
+                            reason: "Nothing is playing. \(paused.name) is the first paused source in your list.")
         }
 
         if let running = eligible.first(where: { $0.isControllable }) {

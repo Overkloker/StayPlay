@@ -35,6 +35,12 @@ struct GeneralSettingsView: View {
     @EnvironmentObject var store: ConfigStore
     @EnvironmentObject var permissions: PermissionsManager
 
+    /// The config keeps minutes; the UI works in seconds because the memory is meant to be short.
+    private var stickinessSeconds: Binding<Double> {
+        Binding(get: { (store.config.stickinessMinutes * 60).rounded() },
+                set: { store.config.stickinessMinutes = $0 / 60 })
+    }
+
     var body: some View {
         Form {
             Section {
@@ -84,10 +90,17 @@ struct GeneralSettingsView: View {
             Section("Behavior") {
                 Toggle("Pause the other source when switching", isOn: $store.config.pauseOtherOnSwitch)
                 Toggle("Play launches my top app when nothing is running", isOn: $store.config.launchTopPriorityWhenIdle)
-                Stepper(value: $store.config.stickinessMinutes, in: 0...120, step: 5) {
+                Toggle(isOn: $store.config.pauseAllWhenSeveralPlay) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Remember the last controlled source for \(Int(store.config.stickinessMinutes)) min")
-                        Text("So pausing a video and pressing Play again resumes that video.")
+                        Text("Play/Pause stops every source that is playing")
+                        Text("Off: it pauses only the first playing source in your list.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Stepper(value: stickinessSeconds, in: 0...300, step: 15) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Remember the last controlled source for \(Int(stickinessSeconds.wrappedValue)) s")
+                        Text("So Pause, then Play resumes the same source. After that, your list order decides.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -141,7 +154,7 @@ struct SourcesSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Drag to reorder. Higher sources win when several could be controlled. Turn off a source to ignore it.")
+            Text("Keys go to whatever is playing. When several play, or none, the higher source wins. Drag to reorder; turn a source off to ignore it.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -151,6 +164,8 @@ struct SourcesSettingsView: View {
                     SourceRow(entry: $entry,
                               index: (store.config.priorities.firstIndex(where: { $0.id == entry.id }) ?? 0) + 1,
                               source: model.sourcesByID[entry.bundleID],
+                              ignoredByMode: store.config.pin == nil && store.config.baseMode == .musicOnly && entry.kind != .music,
+                              isNextTarget: model.currentTarget?.bundleID == entry.bundleID,
                               onRemove: { remove(entry.bundleID) })
                 }
                 .onMove { from, to in
@@ -250,6 +265,10 @@ private struct SourceRow: View {
     @Binding var entry: PriorityEntry
     let index: Int
     let source: MediaSource?
+    /// Music Only is on and this entry isn't a music source, so the engine skips it.
+    let ignoredByMode: Bool
+    /// The next media key goes here.
+    let isNextTarget: Bool
     let onRemove: () -> Void
 
     var body: some View {
@@ -263,12 +282,23 @@ private struct SourceRow: View {
             AppIconView(bundleID: entry.bundleID, kind: entry.kind, size: 24)
                 .opacity(entry.enabled ? 1 : 0.4)
             VStack(alignment: .leading, spacing: 1) {
-                Text(entry.name)
-                    .foregroundStyle(entry.enabled ? Color.primary : Color.secondary)
+                HStack(spacing: 6) {
+                    Text(entry.name)
+                        .foregroundStyle(entry.enabled ? Color.primary : Color.secondary)
+                    if isNextTarget {
+                        Text("Next key")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Color.accentColor.opacity(0.18)))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
                 Text(statusText)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(isWarning ? Color.orange : Color.secondary)
                     .lineLimit(1)
+                    .help(statusText)
             }
             Spacer()
             Picker("Kind", selection: $entry.kind) {
@@ -292,8 +322,18 @@ private struct SourceRow: View {
         .padding(.vertical, 3)
     }
 
+    private var isWarning: Bool {
+        entry.enabled && !ignoredByMode && source?.isBlocked == true
+    }
+
     private var statusText: String {
-        guard let source = source else { return entry.enabled ? "Not running" : "Ignored" }
+        guard entry.enabled else { return "Off" }
+        if ignoredByMode { return "Ignored in Music Only" }
+        guard let source = source else { return "Not running" }
+        if source.isBlocked {
+            let state = source.isPlaying ? "Playing, but" : "StayPlay"
+            return "\(state) can't control it · \(source.detail ?? "allow Automation and JavaScript")"
+        }
         var text = source.state.displayName
         if let detail = source.detail, source.kind == .browser { text += " · \(detail)" }
         return text

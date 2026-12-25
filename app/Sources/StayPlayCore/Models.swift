@@ -76,6 +76,10 @@ public struct MediaSource: Equatable, Hashable, Identifiable {
     public var hasVideo: Bool
     /// Human readable detail, e.g. "YouTube — Lo-fi beats".
     public var detail: String?
+    /// StayPlay can see the source (e.g. it is audible) but can't send it commands, because
+    /// Automation or "Allow JavaScript from Apple Events" is off. It still counts as playing,
+    /// so a lower source never gets the key in its place, but it is never picked otherwise.
+    public var isBlocked: Bool
 
     public var id: String { bundleID }
 
@@ -85,7 +89,8 @@ public struct MediaSource: Equatable, Hashable, Identifiable {
                 isRunning: Bool,
                 state: PlaybackState,
                 hasVideo: Bool = false,
-                detail: String? = nil) {
+                detail: String? = nil,
+                isBlocked: Bool = false) {
         self.bundleID = bundleID
         self.name = name
         self.kind = kind
@@ -93,13 +98,14 @@ public struct MediaSource: Equatable, Hashable, Identifiable {
         self.state = isRunning ? state : .notRunning
         self.hasVideo = hasVideo
         self.detail = detail
+        self.isBlocked = isBlocked
     }
 
     public var isPlaying: Bool { isRunning && state == .playing }
 
     /// A running source StayPlay can send commands to. Browsers count only when a media tab exists.
     public var isControllable: Bool {
-        isRunning && (kind != .browser || hasVideo)
+        isRunning && !isBlocked && (kind != .browser || hasVideo)
     }
 
     public static func notRunning(bundleID: String, name: String, kind: SourceKind) -> MediaSource {
@@ -112,6 +118,7 @@ public struct MediaSource: Equatable, Hashable, Identifiable {
         if kind == .browser && isRunning {
             s += hasVideo ? " [media tab]" : " [no media tab]"
         }
+        if isBlocked { s += " [can't control]" }
         return s
     }
 }
@@ -174,6 +181,9 @@ public struct PriorityEntry: Codable, Hashable, Identifiable {
 }
 
 /// The non-pinned modes. Also used as the fallback when a pin cannot be honoured.
+///
+/// `videoFirstIfActive` keeps its raw value so saved configs still load; it now means "All Sources":
+/// every enabled source takes part and the list order alone decides between them.
 public enum BaseMode: String, Codable, CaseIterable, Hashable, Identifiable {
     case musicOnly
     case videoFirstIfActive
@@ -183,16 +193,16 @@ public enum BaseMode: String, Codable, CaseIterable, Hashable, Identifiable {
     public var displayName: String {
         switch self {
         case .musicOnly: return "Music Only"
-        case .videoFirstIfActive: return "Video First"
+        case .videoFirstIfActive: return "All Sources"
         }
     }
 
     public var explanation: String {
         switch self {
         case .musicOnly:
-            return "Media keys always control your music apps. Browsers and video are ignored."
+            return "Only music apps get the keys. Browsers and video apps are ignored."
         case .videoFirstIfActive:
-            return "While a video is playing, keys control it. Otherwise they control your music."
+            return "Keys go to whatever is playing. When several play, or none, your list order decides."
         }
     }
 
@@ -229,7 +239,7 @@ public enum Mode: Equatable, Hashable {
     public var displayName: String {
         switch self {
         case .musicOnly: return "Music Only"
-        case .videoFirstIfActive: return "Video First"
+        case .videoFirstIfActive: return "All Sources"
         case .manualPin: return "Pinned"
         }
     }

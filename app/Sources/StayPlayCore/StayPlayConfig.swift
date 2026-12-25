@@ -6,7 +6,8 @@ import Foundation
 /// Decoding is lenient: a missing key falls back to its default, so older config files
 /// keep working after new settings are added.
 public struct StayPlayConfig: Codable, Equatable {
-    public static let currentVersion = 1
+    /// 2: "remember last source" became seconds-scale (30 s) and Play/Pause-all became a setting.
+    public static let currentVersion = 2
 
     public var version: Int
     /// Routing mode used when nothing is pinned, and as the pin's fallback.
@@ -19,6 +20,8 @@ public struct StayPlayConfig: Codable, Equatable {
     public var interceptedKeys: Set<MediaKey>
     /// When StayPlay starts a source with Play, pause any other source that's playing.
     public var pauseOtherOnSwitch: Bool
+    /// When several sources play at once, Play/Pause pauses all of them, not only the first.
+    public var pauseAllWhenSeveralPlay: Bool
     /// When nothing is running, Play launches the first app in the list.
     public var launchTopPriorityWhenIdle: Bool
     /// When no target exists, re-post the key to macOS (system Now Playing decides).
@@ -28,7 +31,8 @@ public struct StayPlayConfig: Codable, Equatable {
     public var pinShortcutEnabled: Bool
     /// Write debug-level entries to the trace log and os_log.
     public var debugLogging: Bool
-    /// How long the last controlled source keeps priority while nothing is playing.
+    /// How long the last controlled source keeps priority while nothing is playing, in minutes.
+    /// Short on purpose: it only has to bridge "Pause, then Play" on the same source.
     public var stickinessMinutes: Double
     /// Extra domains to treat as media sites in browsers (e.g. "example.tv").
     public var extraVideoDomains: [String]
@@ -42,16 +46,17 @@ public struct StayPlayConfig: Codable, Equatable {
 
     public init() {
         version = Self.currentVersion
-        baseMode = .musicOnly
+        baseMode = .videoFirstIfActive
         pin = nil
         priorities = Self.defaultPriorities
         interceptedKeys = [.playPause, .next, .previous]
         pauseOtherOnSwitch = false
+        pauseAllWhenSeveralPlay = true
         launchTopPriorityWhenIdle = true
         systemFallbackWhenNoTarget = false
         pinShortcutEnabled = false
         debugLogging = false
-        stickinessMinutes = 10
+        stickinessMinutes = 0.5
         extraVideoDomains = []
         nowPlayingProxyEnabled = false
         nowPlayingReclaimSeconds = 10
@@ -78,7 +83,7 @@ public struct StayPlayConfig: Codable, Equatable {
     // MARK: Codable
 
     enum CodingKeys: String, CodingKey {
-        case version, baseMode, pin, priorities, interceptedKeys, pauseOtherOnSwitch
+        case version, baseMode, pin, priorities, interceptedKeys, pauseOtherOnSwitch, pauseAllWhenSeveralPlay
         case launchTopPriorityWhenIdle, systemFallbackWhenNoTarget, pinShortcutEnabled = "pinShortcutOptIn"
         case debugLogging, stickinessMinutes, extraVideoDomains, nowPlayingProxyEnabled
         case nowPlayingReclaimSeconds, hasCompletedOnboarding, captureEnabled
@@ -93,6 +98,7 @@ public struct StayPlayConfig: Codable, Equatable {
         priorities = (try? c.decodeIfPresent([PriorityEntry].self, forKey: .priorities)) ?? d.priorities
         interceptedKeys = (try? c.decodeIfPresent(Set<MediaKey>.self, forKey: .interceptedKeys)) ?? d.interceptedKeys
         pauseOtherOnSwitch = (try? c.decodeIfPresent(Bool.self, forKey: .pauseOtherOnSwitch)) ?? d.pauseOtherOnSwitch
+        pauseAllWhenSeveralPlay = (try? c.decodeIfPresent(Bool.self, forKey: .pauseAllWhenSeveralPlay)) ?? d.pauseAllWhenSeveralPlay
         launchTopPriorityWhenIdle = (try? c.decodeIfPresent(Bool.self, forKey: .launchTopPriorityWhenIdle)) ?? d.launchTopPriorityWhenIdle
         systemFallbackWhenNoTarget = (try? c.decodeIfPresent(Bool.self, forKey: .systemFallbackWhenNoTarget)) ?? d.systemFallbackWhenNoTarget
         pinShortcutEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .pinShortcutEnabled)) ?? d.pinShortcutEnabled
@@ -103,6 +109,17 @@ public struct StayPlayConfig: Codable, Equatable {
         nowPlayingReclaimSeconds = (try? c.decodeIfPresent(Double.self, forKey: .nowPlayingReclaimSeconds)) ?? d.nowPlayingReclaimSeconds
         hasCompletedOnboarding = (try? c.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding)) ?? d.hasCompletedOnboarding
         captureEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .captureEnabled)) ?? d.captureEnabled
+        migrate(from: (try? c.decodeIfPresent(Int.self, forKey: .version)) ?? 0)
+    }
+
+    /// Brings settings saved by older versions in line with the current routing rules.
+    private mutating func migrate(from savedVersion: Int) {
+        guard savedVersion < Self.currentVersion else { return }
+        if savedVersion < 2 {
+            // The old 10-minute memory overrode the list order long after a pause.
+            stickinessMinutes = min(stickinessMinutes, StayPlayConfig().stickinessMinutes)
+        }
+        version = Self.currentVersion
     }
 
     // MARK: JSON helpers
